@@ -105,11 +105,8 @@ struct MonthGridView: View {
     }
 
     private var legend: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) { legendItems }
-            VStack(alignment: .leading, spacing: 6) { legendItems }
-        }
-        .frame(maxWidth: .infinity)
+        FlowLayout(hSpacing: 14, vSpacing: 6) { legendItems }
+            .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var legendItems: some View {
@@ -291,5 +288,51 @@ struct GridHandle: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(open ? "Thu gọn lịch tháng" : "Mở lịch tháng")
+    }
+}
+
+/// Xếp các mục thành hàng, hết chỗ thì xuống dòng, mỗi hàng căn giữa (như FlowRow của Compose).
+struct FlowLayout: Layout {
+    var hSpacing: CGFloat = 8
+    var vSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = rows(width: proposal.width ?? .infinity, subviews: subviews)
+        let w = rows.map(\.width).max() ?? 0
+        let h = rows.map(\.height).reduce(0, +) + vSpacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: proposal.width ?? w, height: h)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX + (bounds.width - row.width) / 2
+            for i in row.items {
+                let size = subviews[i].sizeThatFits(.unspecified)
+                subviews[i].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + hSpacing
+            }
+            y += row.height + vSpacing
+        }
+    }
+
+    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func rows(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var cur = Row()
+        for (i, v) in subviews.enumerated() {
+            let size = v.sizeThatFits(.unspecified)
+            let add = cur.items.isEmpty ? size.width : cur.width + hSpacing + size.width
+            if !cur.items.isEmpty && add > width {
+                rows.append(cur)
+                cur = Row()
+            }
+            cur.width = cur.items.isEmpty ? size.width : cur.width + hSpacing + size.width
+            cur.height = max(cur.height, size.height)
+            cur.items.append(i)
+        }
+        if !cur.items.isEmpty { rows.append(cur) }
+        return rows
     }
 }
