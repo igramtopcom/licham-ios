@@ -7,6 +7,8 @@ options:
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
+  # App chỉ có tiếng Việt: nút, bảng hệ thống ("Quay lại", bảng chọn ngày) theo tiếng Việt, không hiện "Back".
+  developmentLanguage: vi
 settings:
   base:
     DEVELOPMENT_TEAM: 2XKY93C4PA
@@ -34,6 +36,8 @@ targets:
       path: LichAm/Info.plist
       properties:
         CFBundleDisplayName: Lịch Âm
+        CFBundleDevelopmentRegion: vi
+        CFBundleLocalizations: [vi]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true

@@ -1,0 +1,643 @@
+import SwiftUI
+import LichAmCore
+
+/// Xem ngày tốt cho một việc (PickDaysScreen Android, bố cục v4 dễ xem): tuổi đang xét, ô ngày đẹp nhất, hàng mốc xem, các nhóm
+/// ngày (năm âm hoặc tháng), ngày nên tránh. Bộ tính và chữ ở lõi (`PickPages`), cùng nội dung với Android.
+struct PickDaysView: View {
+    let purpose: Purpose
+    @ObservedObject private var profile = ProfileStore.shared
+    @State private var plan: PickPlan?
+    @State private var planKey = ""
+    @State private var range = ""
+    @State private var avoid7 = true
+    @State private var weekendOnly = false
+    @State private var noAge = false
+    @State private var asking: AgeAsk?
+    @State private var openJd: Int32?
+    @State private var showDetail = false
+    @State private var expanded: Set<String> = []
+    @State private var avoidOpen = false
+    @State private var plusOpen = false
+
+    private var today: Int32 { AppZone.todayJd() }
+    private var wedding: Bool { purpose.code == "CUOI_HOI" || purpose.code == "DINH_HON" }
+    private var full: Bool { profile.full }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 12) {
+                ageStrip
+                if let p = plan, planKey == key {
+                    let page = PickPages.shared.page(p: p, persons: persons, today: today, range: range, avoid7: avoid7, weekendOnly: weekendOnly, full0: full)
+                    content(page)
+                } else {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Đang xem ngày…").font(LAType.secondary).foregroundColor(LAColor.ink3)
+                    }
+                    .padding(.horizontal, 4).padding(.top, 12)
+                }
+            }
+            .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 28)
+        }
+        .onChange(of: planKey) { _ in
+            // CI chụp màn: qa_pick_scroll cuộn tới một phần (list: danh sách ngày, spans: hàng mốc).
+            if let t = UserDefaults.standard.string(forKey: "qa_pick_scroll"), !t.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo(t, anchor: .top) }
+            }
+        }
+        }
+        .background(LAColor.bg.ignoresSafeArea())
+        .navigationTitle(PurposeCatalog.shared.screenTitle(p: purpose))
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: key) { await load() }
+        .onAppear {
+            if range.isEmpty {
+                range = PickPages.shared.defaultSpan(purpose: purpose, full: full)
+                avoid7 = PickPages.shared.avoid7Default(purpose: purpose)
+                if let r = UserDefaults.standard.string(forKey: "qa_span"), !r.isEmpty { range = r }
+            }
+        }
+        .sheet(item: $asking) { a in
+            YearPickerSheet(title: a.title, note: a.note, year: a.current ?? 1990) { y in set(a, y) }
+        }
+        .sheet(isPresented: $plusOpen) { PlusSoonSheet() }
+        .navigationDestination(isPresented: $showDetail) {
+            if let jd = openJd { DayDetailView(jd: jd, todayJd: today) }
+        }
+    }
+
+    // MARK: - Tuổi
+
+    private var persons: [Person] {
+        if noAge { return [] }
+        if wedding {
+            var out: [Person] = []
+            if let g = profile.groom { out.append(Person(role: "Chú rể", year: Int32(g))) }
+            if let b = profile.bride { out.append(Person(role: "Cô dâu", year: Int32(b))) }
+            return out
+        }
+        guard let y = profile.birthYear else { return [] }
+        let role: String
+        switch purpose.code {
+        case "SANG_CAT": role = "Người mất"
+        case "DAT_BEP": role = "Người nấu"
+        case "MUA_NHA_DAT", "DONG_THO", "NHAP_TRACH", "YEM_TRAN": role = "Gia chủ"
+        default: role = ""
+        }
+        return [Person(role: role, year: Int32(y))]
+    }
+
+    private var key: String {
+        "\(purpose.code)|\(persons.map { "\($0.role)\($0.year)" }.joined(separator: ","))|\(profile.female.map { $0 ? "f" : "m" } ?? "-")|\(today)"
+    }
+
+    private func load() async {
+        let k = key, ps = persons, t = today, pu = purpose
+        let fem: KotlinBoolean? = profile.female.map { KotlinBoolean(bool: $0) }
+        let p = await Task.detached(priority: .userInitiated) {
+            PickPages.shared.plan(purpose: pu, persons: ps, today: t, female: fem)
+        }.value
+        if k == key { plan = p; planKey = k }
+    }
+
+    @ViewBuilder private var ageStrip: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if noAge {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "person.crop.circle.badge.questionmark").font(.system(size: 20)).foregroundColor(LAColor.ink3)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Đang xem ngày tốt chung, không theo tuổi").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                        Text("Thêm tuổi để app bỏ ngày, giờ xung tuổi.").font(LAType.label).foregroundColor(LAColor.ink3)
+                    }
+                    Spacer(minLength: 0)
+                }
+                smallLink("Xem theo tuổi") { noAge = false }
+            } else if wedding {
+                HStack(spacing: 10) {
+                    ageTile("Chú rể", profile.groom) { asking = AgeAsk(who: "groom", title: "Tuổi chú rể", current: profile.groom) }
+                    ageTile("Cô dâu", profile.bride) { asking = AgeAsk(who: "bride", title: "Tuổi cô dâu", current: profile.bride) }
+                }
+                if profile.groom == nil || profile.bride == nil {
+                    smallLink("Chưa biết tuổi? Xem ngày tốt chung") { noAge = true }
+                }
+            } else if let y = profile.birthYear {
+                HStack(spacing: 10) {
+                    Image(systemName: "person.crop.circle").font(.system(size: 22)).foregroundColor(LAColor.acc)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(roleTitle).font(LAType.label).foregroundColor(LAColor.ink3)
+                        Text("\(CanChiCalculator.shared.year(lunarYear: Int32(y)).label) · \(String(y))").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                    }
+                    Spacer(minLength: 8)
+                    Button("Đổi") { asking = AgeAsk(who: "me", title: roleTitle, current: y) }
+                        .font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
+                        .frame(minWidth: 44, minHeight: 44)
+                    Button("Không theo tuổi") { noAge = true }
+                        .font(LAType.label).foregroundColor(LAColor.ink3)
+                        .frame(minHeight: 44)
+                }
+            } else {
+                Text("Bạn tuổi gì?").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                Text("App bỏ ngày, giờ xung tuổi bạn. Năm sinh chỉ lưu trên máy.").font(LAType.label).foregroundColor(LAColor.ink3)
+                HStack(spacing: 10) {
+                    Button { asking = AgeAsk(who: "me", title: roleTitle, current: nil) } label: {
+                        Text("Nhập năm sinh").font(LAType.secondaryStrong).foregroundColor(.white)
+                            .frame(maxWidth: .infinity, minHeight: 44).background(Capsule().fill(LAColor.accFill))
+                    }
+                    .buttonStyle(.plain)
+                    Button { noAge = true } label: {
+                        Text("Xem chung").font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
+                            .frame(maxWidth: .infinity, minHeight: 44).overlay(Capsule().stroke(LAColor.accLine, lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(LAColor.paper))
+    }
+
+    private var roleTitle: String {
+        switch purpose.code {
+        case "SANG_CAT": return "Tuổi người mất"
+        case "DAT_BEP": return "Tuổi người nấu chính"
+        case "MUA_NHA_DAT", "DONG_THO", "NHAP_TRACH", "YEM_TRAN": return "Tuổi gia chủ"
+        default: return "Xem theo tuổi"
+        }
+    }
+
+    private var ageNote: String? {
+        switch purpose.code {
+        case "SANG_CAT": return "Sang cát xem theo tuổi người mất."
+        case "DAT_BEP": return "Bếp xem theo tuổi người nấu nhiều nhất."
+        default: return nil
+        }
+    }
+
+    private func ageTile(_ role: String, _ year: Int?, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(role).font(LAType.label).foregroundColor(LAColor.ink3)
+                if let y = year {
+                    Text(CanChiCalculator.shared.year(lunarYear: Int32(y)).label).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                    Text(String(y)).font(LAType.label).foregroundColor(LAColor.ink2)
+                } else {
+                    Text("Chọn tuổi").font(LAType.bodyStrong).foregroundColor(LAColor.acc)
+                    Text("Năm sinh âm").font(LAType.label).foregroundColor(LAColor.ink3)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LAColor.paper2))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(role): \(year.map { String($0) } ?? "chưa chọn tuổi")")
+    }
+
+    private func set(_ a: AgeAsk, _ y: Int) {
+        switch a.who {
+        case "groom": profile.groom = y
+        case "bride": profile.bride = y
+        default: profile.birthYear = y
+        }
+        noAge = false
+    }
+
+    // MARK: - Nội dung
+
+    @ViewBuilder private func content(_ page: PickPage) -> some View {
+        if let n = page.ageNote { PickNote(text: n) }
+        if let n = page.funeralNote { PickNote(text: n) }
+        if let n = ageNote, !noAge, profile.birthYear != nil { PickNote(text: n) }
+        if let h = page.hero { PickHeroCard(h: h, onOpen: open) }
+        spanBar(page).id("spans")
+        if let f = page.few {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(f).font(LAType.secondary).foregroundColor(LAColor.ink)
+                if let l = page.fewLink, let c = page.fewCode { smallLink(l) { range = c } }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LAColor.lunar.opacity(0.09)))
+        }
+        if let t = page.listTitle {
+            Text(t).font(LAType.title).foregroundColor(LAColor.ink).padding(.horizontal, 4).padding(.top, 6)
+                .accessibilityAddTraits(.isHeader)
+                .id("list")
+        } else {
+            Color.clear.frame(height: 0).id("list")
+        }
+        ForEach(page.groups, id: \.key) { g in groupView(g) }
+        if let t = page.avoidTitle { avoidView(page, t) }
+        if let t = page.inviteTitle, let b = page.inviteBody { PlusInviteCard(title: t, text: b) { plusOpen = true } }
+        Text(page.foot).font(LAType.label).foregroundColor(LAColor.ink3).padding(.horizontal, 4).padding(.top, 4)
+    }
+
+    private func open(_ jd: Int32) {
+        openJd = jd
+        showDetail = true
+    }
+
+    @ViewBuilder private func spanBar(_ page: PickPage) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Khoảng xem").font(LAType.labelStrong).foregroundColor(LAColor.ink2).padding(.horizontal, 4)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(page.spans, id: \.code) { s in
+                        let on = s.code == page.span
+                        Button {
+                            if s.locked { plusOpen = true } else { range = s.code; expanded = []; avoidOpen = false }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 4) {
+                                    Text(s.label).font(LAType.secondaryStrong)
+                                    if s.locked { Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold)) }
+                                }
+                                .foregroundColor(on ? .white : LAColor.ink)
+                                Text(s.count).font(LAType.label).foregroundColor(on ? Color.white.opacity(0.9) : LAColor.ink3)
+                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .frame(minWidth: 108, minHeight: 60, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(on ? LAColor.accFill : LAColor.paper))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(on ? Color.clear : LAColor.line, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(s.label), \(s.count.replacingOccurrences(of: "\n", with: " "))\(s.locked ? ", cần phần đầy đủ" : "")")
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
+            HStack(spacing: 8) {
+                if page.weekendFilter { chip("Chỉ cuối tuần", weekendOnly) { weekendOnly.toggle() } }
+                if PickPages.shared.avoid7Default(purpose: purpose) { chip("Tránh tháng 7 âm", avoid7) { avoid7.toggle() } }
+            }
+            if let s = page.summary { Text(s).font(LAType.label).foregroundColor(LAColor.ink2).padding(.horizontal, 4) }
+        }
+    }
+
+    private func chip(_ t: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if on { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)) }
+                Text(t).font(LAType.labelStrong)
+            }
+            .foregroundColor(on ? LAColor.acc : LAColor.ink2)
+            .padding(.horizontal, 12).frame(minHeight: 36)
+            .background(Capsule().fill(on ? LAColor.accContainer : LAColor.chip))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    @ViewBuilder private func groupView(_ g: PickGroup) -> some View {
+        let open = expanded.contains(g.key)
+        let rows: [PickRow] = g.folded && !open ? [] : (open ? g.rows : Array(g.rows.prefix(Int(g.initial))))
+        let extraOpen = expanded.contains("x" + g.key)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(g.title).font(LAType.emphasis).foregroundColor(LAColor.ink)
+                Spacer(minLength: 8)
+                Text(g.count).font(LAType.labelStrong).foregroundColor(LAColor.ink2)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            if !g.sub.isEmpty {
+                HStack(alignment: .top, spacing: 6) {
+                    if g.ok >= 0 {
+                        Image(systemName: g.ok == 1 ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                            .font(.system(size: 14)).foregroundColor(g.ok == 1 ? LAColor.acc : LAColor.lunar).padding(.top, 2)
+                    }
+                    Text(g.sub).font(LAType.label).foregroundColor(g.ok == 0 ? LAColor.lunar : LAColor.ink3)
+                }
+            }
+            ForEach(rows, id: \.jd) { r in PickRowView(r: r) { self.open(r.jd) } }
+            if extraOpen { ForEach(g.extra, id: \.jd) { r in PickRowView(r: r) { self.open(r.jd) } } }
+            let hidden = g.rows.count - rows.count
+            if hidden > 0, let m = g.moreLabel {
+                moreRow(m.replacingOccurrences(of: "%d", with: "\(hidden)")) { expanded.insert(g.key) }
+            }
+            if !extraOpen, let x = g.extraLabel { moreRow(x) { expanded.insert("x" + g.key) } }
+        }
+        .padding(.top, 6)
+    }
+
+    private func moreRow(_ t: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: { withAnimation(.easeInOut(duration: 0.2)) { action() } }) {
+            HStack {
+                Text(t).font(LAType.secondaryStrong).foregroundColor(LAColor.acc).multilineTextAlignment(.leading)
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.acc)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 48)
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(LAColor.accLine, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private func avoidView(_ page: PickPage, _ title: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(.easeInOut(duration: 0.2)) { avoidOpen.toggle() } } label: {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                        if let s = page.avoidSub { Text(s).font(LAType.label).foregroundColor(LAColor.ink3) }
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: avoidOpen ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.ink3)
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LAColor.paper2))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(avoidOpen ? "Thu gọn danh sách" : "Mở danh sách ngày nên tránh")
+            if avoidOpen { ForEach(page.avoid, id: \.jd) { r in PickRowView(r: r) { self.open(r.jd) } } }
+        }
+        .padding(.top, 6)
+    }
+
+    private func smallLink(_ t: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                Text(t).font(LAType.secondaryStrong)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+            }
+            .foregroundColor(LAColor.acc).frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct AgeAsk: Identifiable {
+    let who: String
+    let title: String
+    let current: Int?
+    var note: String? = nil
+    var id: String { who }
+}
+
+// MARK: - Ô ngày đẹp nhất
+
+struct PickHeroCard: View {
+    let h: PickHero
+    let onOpen: (Int32) -> Void
+    @Environment(\.dynamicTypeSize) private var dts
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(h.title).font(LAType.labelStrong).tracking(0.3).foregroundColor(LAColor.acc).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(h.weekday).font(LAType.secondary).foregroundColor(LAColor.ink2)
+                    Text(h.date).font(LAType.dayNumber(28)).foregroundColor(LAColor.ink).minimumScaleFactor(0.8).lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                PickVerdict(verdict: h.verdict, grade: h.grade, usable: h.usable, big: true)
+            }
+            Text(h.lunar).font(LAType.bodyStrong).foregroundColor(LAColor.lunar)
+            if let c = h.conditions { Text(c).font(LAType.secondary).foregroundColor(LAColor.ink) }
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "clock").font(.system(size: 16, weight: .semibold)).foregroundColor(LAColor.acc).padding(.top, 2)
+                Text(h.hours).font(LAType.secondary).foregroundColor(LAColor.ink)
+            }
+            .padding(.top, 2)
+            if let d = h.direction {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "location.north.circle").font(.system(size: 16, weight: .semibold)).foregroundColor(LAColor.acc).padding(.top, 2)
+                    Text(d).font(LAType.secondary).foregroundColor(LAColor.ink)
+                }
+            }
+            if let g = h.gradeLine { Text(g).font(LAType.secondary).foregroundColor(LAColor.ink2) }
+            if !h.tags.isEmpty {
+                FlowTags(tags: h.tags)
+            }
+            if let n = h.note { Text(n).font(LAType.secondary).foregroundColor(LAColor.ink2) }
+            Button { onOpen(h.jd) } label: {
+                HStack(spacing: 6) {
+                    Text("Xem chi tiết ngày này").font(LAType.secondaryStrong)
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
+                }
+                .foregroundColor(LAColor.acc)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .overlay(Capsule().stroke(LAColor.accLine, lineWidth: 1.5))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+            if let a = h.alt {
+                Button { onOpen(a.jd) } label: {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(a.caption).font(LAType.secondary).foregroundColor(LAColor.ink3)
+                            Text(a.date).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                            Text(a.lunar).font(LAType.labelStrong).foregroundColor(LAColor.lunar)
+                            ForEach(a.notes, id: \.self) { Text($0).font(LAType.label).foregroundColor(LAColor.ink2) }
+                            if dts >= .xxLarge { PickVerdict(verdict: a.verdict, grade: a.grade, usable: a.usable, big: false).padding(.top, 4) }
+                        }
+                        Spacer(minLength: 6)
+                        if dts < .xxLarge { PickVerdict(verdict: a.verdict, grade: a.grade, usable: a.usable, big: false) }
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.acc)
+                    }
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+            if let c = h.closer {
+                Button { onOpen(h.closerJd) } label: {
+                    Text(c).font(LAType.label).foregroundColor(LAColor.ink2).multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            }
+            if let n = h.altNote { Text(n).font(LAType.label).foregroundColor(LAColor.ink3) }
+        }
+        .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 12)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LAColor.paper))
+        .shadow(color: Color.black.opacity(0.06), radius: 10, y: 3)
+    }
+}
+
+/// Nhãn kết luận: Tốt / Rất tốt nền xanh nhạt; "Dùng được" viền xanh; "Cân nhắc" chữ nâu đồng; "Nên tránh" xám.
+struct PickVerdict: View {
+    let verdict: String
+    let grade: Grade
+    let usable: Bool
+    let big: Bool
+
+    var body: some View {
+        if usable || verdict.hasPrefix("Dùng được") {
+            Text(verdict).font(LAType.labelStrong).foregroundColor(LAColor.acc)
+                .padding(.horizontal, 10).padding(.vertical, 3)
+                .overlay(Capsule().stroke(LAColor.accLine, lineWidth: 1.5))
+        } else if verdict == "Cân nhắc" {
+            Text(verdict).font(LAType.labelStrong).foregroundColor(LAColor.lunar)
+        } else if verdict == "Nên tránh" {
+            Text(verdict).font(LAType.labelStrong).foregroundColor(LAColor.ink2)
+        } else {
+            HStack(spacing: 5) {
+                Circle().fill(LAColor.grade(grade.ordinal)).frame(width: big ? 9 : 7, height: big ? 9 : 7)
+                Text(verdict).font(big ? LAType.bodyStrong : LAType.labelStrong).foregroundColor(LAColor.acc)
+            }
+            .padding(.horizontal, big ? 14 : 10).padding(.vertical, big ? 6 : 3)
+            .background(Capsule().fill(LAColor.accContainer))
+        }
+    }
+}
+
+struct FlowTags: View {
+    let tags: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(tags, id: \.self) { t in
+                Text(t).font(LAType.label).foregroundColor(LAColor.lunar)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Capsule().fill(LAColor.lunar.opacity(0.11)))
+            }
+        }
+    }
+}
+
+// MARK: - Dòng ngày
+
+struct PickRowView: View {
+    let r: PickRow
+    let onOpen: () -> Void
+    @Environment(\.dynamicTypeSize) private var dts
+
+    var body: some View {
+        let large = dts >= .xxLarge
+        Button(action: onOpen) {
+            HStack(spacing: 12) {
+                VStack(spacing: 1) {
+                    Text(r.date).font(LAType.stripDay).foregroundColor(r.dim ? LAColor.ink3 : LAColor.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(r.weekday).font(LAType.label).foregroundColor(r.sunday ? LAColor.red : LAColor.ink2).lineLimit(1).minimumScaleFactor(0.7)
+                    if let y = r.year { Text(y).font(LAType.label).foregroundColor(LAColor.ink3) }
+                }
+                .frame(width: large ? 92 : 68)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LAColor.paper2))
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(r.lunar).font(LAType.secondaryStrong).foregroundColor(r.dim ? LAColor.ink3 : LAColor.lunar)
+                        if let t = r.tag {
+                            Text(t).font(LAType.chip).foregroundColor(r.tagGreen ? LAColor.acc : LAColor.ink2)
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Capsule().fill(r.tagGreen ? LAColor.accContainer : LAColor.chip))
+                        }
+                    }
+                    if large { PickVerdict(verdict: r.verdict, grade: r.grade, usable: r.usable, big: false) }
+                    Text(r.line).font(LAType.secondary).foregroundColor(r.dim ? LAColor.ink3 : LAColor.ink2).lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                    if let n = r.note { Text(n).font(LAType.label).foregroundColor(LAColor.ink3).multilineTextAlignment(.leading) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !large { PickVerdict(verdict: r.verdict, grade: r.grade, usable: r.usable, big: false) }
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundColor(LAColor.ink3)
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(LAColor.paper))
+            .opacity(r.dim ? 0.85 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Xem chi tiết ngày")
+    }
+}
+
+struct PickNote: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "info.circle").font(.system(size: 15)).foregroundColor(LAColor.ink3).padding(.top, 2)
+            Text(text).font(LAType.label).foregroundColor(LAColor.ink2)
+        }
+        .padding(.horizontal, 4)
+    }
+}
+
+// MARK: - Phần đầy đủ
+
+struct PlusInviteCard: View {
+    let title: String
+    let text: String
+    let action: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles").foregroundColor(LAColor.acc)
+                Text(title).font(LAType.emphasis).foregroundColor(LAColor.ink)
+            }
+            Text(text).font(LAType.secondary).foregroundColor(LAColor.ink2)
+            Button(action: action) {
+                Text("Xem phần đầy đủ").font(LAType.secondaryStrong).foregroundColor(.white)
+                    .frame(maxWidth: .infinity, minHeight: 46).background(Capsule().fill(LAColor.accFill))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(LAColor.accContainer.opacity(0.6)))
+        .padding(.top, 6)
+    }
+}
+
+/// Chỗ của màn mua phần đầy đủ (SPEC-033) tới khi app iPhone có StoreKit.
+struct PlusSoonSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Phần đầy đủ").font(LAType.title).foregroundColor(LAColor.ink)
+            Text("Mốc xem xa hơn 1 tháng và chọn tháng bất kỳ thuộc phần đầy đủ. Bản iPhone đang hoàn thiện cách mua; 7 ngày và 1 tháng tới vẫn xem được miễn phí, việc tang và thờ cúng miễn phí trọn vẹn.")
+                .font(LAType.secondary).foregroundColor(LAColor.ink2)
+            Button { dismiss() } label: {
+                Text("Đã hiểu").font(LAType.secondaryStrong).foregroundColor(.white)
+                    .frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(LAColor.accFill))
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .background(LAColor.bg.ignoresSafeArea())
+        .presentationDetents([.medium])
+    }
+}
+
+// MARK: - Chọn năm sinh
+
+struct YearPickerSheet: View {
+    let title: String
+    let note: String?
+    @State var year: Int
+    let onPick: (Int) -> Void
+    @Environment(\.dismiss) private var dismiss
+    private let years = Array((1925...Calendar.current.component(.year, from: Date())).reversed())
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(title).font(LAType.title).foregroundColor(LAColor.ink).frame(maxWidth: .infinity, alignment: .leading)
+            Text(note ?? "Năm sinh âm lịch. Sinh tháng Chạp, tháng Giêng trước Tết thì chọn năm âm của ngày sinh.")
+                .font(LAType.label).foregroundColor(LAColor.ink3).frame(maxWidth: .infinity, alignment: .leading)
+            Picker(title, selection: $year) {
+                ForEach(years, id: \.self) { y in
+                    Text("\(String(y)) · \(CanChiCalculator.shared.year(lunarYear: Int32(y)).label)").font(LAType.body).tag(y)
+                }
+            }
+            .pickerStyle(.wheel)
+            Button {
+                onPick(year)
+                dismiss()
+            } label: {
+                Text("Chọn tuổi \(CanChiCalculator.shared.year(lunarYear: Int32(year)).label)").font(LAType.secondaryStrong).foregroundColor(.white)
+                    .frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(LAColor.accFill))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(20)
+        .background(LAColor.bg.ignoresSafeArea())
+        .presentationDetents([.medium, .large])
+    }
+}

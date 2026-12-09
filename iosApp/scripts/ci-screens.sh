@@ -39,6 +39,20 @@ shot() { # tên, giao diện (light/dark), cỡ chữ, ngày, giờ, [cuộn t�
   echo "===END==="
 }
 
+xshot() { # tên, giao diện, cỡ chữ, ngày, giờ, rồi các cặp khóa qa thêm (-qa_tab 2 -qa_pick CUOI_HOI ...)
+  local name=$1 look=$2 size=$3 date=$4 hour=$5; shift 5
+  xcrun simctl ui "$DEV" appearance "$look"
+  xcrun simctl ui "$DEV" content_size "$size"
+  xcrun simctl terminate "$DEV" com.rvn.licham >/dev/null 2>&1 || true
+  xcrun simctl launch "$DEV" com.rvn.licham -qa_date "$date" -qa_hour "$hour" "$@" >/dev/null
+  sleep 8
+  xcrun simctl io "$DEV" screenshot "build/$name.png" >/dev/null
+  sips -s format jpeg -s formatOptions 55 -Z 1000 "build/$name.png" --out "build/$name.jpg" >/dev/null
+  echo "===SHOT $name==="
+  base64 -i "build/$name.jpg" -b 2000
+  echo "===END==="
+}
+
 # Lần mở đầu sau khi cài chậm (nạp font, khởi tạo core): mở trước một lần để ảnh đầu không trắng.
 xcrun simctl launch "$DEV" com.rvn.licham >/dev/null; sleep 12
 shot home-light light large 2026-12-09 10
@@ -76,3 +90,12 @@ shot detail-travel light large 2026-12-09 10 "" "" "" open travel
 shot detail-lookup light large 2026-12-09 10 "" "" "" open lookup
 shot detail-tet light large 2027-02-06 9 "" "" "" open
 shot detail-ram-dark dark large 2026-12-23 8 "" "" "" open travel
+# Tiện ích, Xem ngày tốt
+xshot tools light large 2026-12-09 10 -qa_tab 2
+xshot tools-all-dark dark large 2026-12-09 10 -qa_tab 2 -qa_tools all
+xshot pick-wedding light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998
+xshot pick-wedding-list light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_scroll list
+xshot pick-house-full light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1985 -qa_full 1 -qa_span 365
+xshot pick-travel-dark dark large 2026-12-09 10 -qa_tab 2 -qa_pick XUAT_HANH -qa_birth 1990
+xshot pick-travel-week light large 2026-12-09 10 -qa_tab 2 -qa_pick XUAT_HANH -qa_birth 1990 -qa_span 7 -qa_pick_scroll list
+xshot pick-noage-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG

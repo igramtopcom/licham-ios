@@ -730,6 +730,19 @@ struct DetailTravelCard: View {
             .background(RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2))
             DetailSegmented(options: ["Hướng đi", "Giờ đi"], selected: $tab)
             if tab == 0 { directions } else { hours }
+            // Như Android: lối sang Xem ngày tốt cho việc xuất hành (ngày đi xa, du lịch, công tác).
+            NavigationLink { PickDaysView(purpose: Purpose.companion.ofCode(code: "XUAT_HANH")) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "calendar.badge.checkmark").font(.system(size: 15, weight: .semibold))
+                    Text("Tìm ngày xuất hành").font(LAType.secondaryStrong)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                }
+                .foregroundColor(tone.acc)
+                .padding(.horizontal, 14).frame(minHeight: 48)
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(LAColor.accLine, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
         }
         .card()
         .onChange(of: d.info.jd) { _ in picked = nil }

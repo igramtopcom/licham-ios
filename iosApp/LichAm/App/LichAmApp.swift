@@ -20,9 +20,12 @@ struct LichAmApp: App {
 /// Bốn tab như Android (MainScaffold): Lịch, Sự kiện, Tiện ích, Cá nhân. Thanh tab tự vẽ: nền giấy, kẻ mảnh phía trên,
 /// viên xanh nhạt sau icon đang chọn (như thanh điều hướng Material 3 của Android); các tab giữ trạng thái khi đổi qua lại.
 struct MainTabView: View {
-    @State private var tab = 0
+    @State private var tab = MainTabView.qaTab()
     @State private var tet = MainTabView.tetNow()
     @Environment(\.scenePhase) private var scenePhase
+
+    /// CI chụp màn: qa_tab mở thẳng một tab (0 Lịch, 1 Sự kiện, 2 Tiện ích, 3 Cá nhân).
+    static func qaTab() -> Int { min(max(UserDefaults.standard.integer(forKey: "qa_tab"), 0), 3) }
 
     /// Dịp Tết (theo hôm nay): thanh tab theo tông son như Android.
     static func tetNow() -> Bool { HomeSheets.shared.of(jd: AppZone.todayJd(), todayJd: AppZone.todayJd(), hour: AppZone.hour()).tetMode }
@@ -32,7 +35,7 @@ struct MainTabView: View {
         ZStack {
             page(0) { HomeView() }
             page(1) { ComingSoonView(title: "Sự kiện") }
-            page(2) { ComingSoonView(title: "Tiện ích") }
+            page(2) { UtilitiesView() }
             page(3) { ComingSoonView(title: "Cá nhân") }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { LATabBar(tab: $tab).environment(\.tone, tet ? .tet : .normal) }
