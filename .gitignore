@@ -1,0 +1,7 @@
+.gradle/
+build/
+.kotlin/
+.DS_Store
+iosApp/LichAm.xcodeproj/
+iosApp/build/
+androidApp/src/main/res/font/

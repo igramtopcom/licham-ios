@@ -1,0 +1,53 @@
+# Build app iOS (SwiftUI) cho trình giả lập, chạy test lõi, chụp màn (ảnh in vào nhật ký; lấy về: tools/ios/shots.py).
+# Repo này chỉ là bản xuất để chạy CI (tools/ios/export-public.sh của repo gốc); không sửa trực tiếp ở đây.
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: core và app iOS
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Bộ nhớ đệm Kotlin/Native
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Giải mã font
+        env:
+          FONT_KEY: ${{ secrets.FONT_KEY }}
+        run: |
+          mkdir -p androidApp/src/main/res/font
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:FONT_KEY -in assets/fonts.tar.enc | tar xf - -C androidApp/src/main/res/font
+          ls androidApp/src/main/res/font
+
+      - name: Test lõi trên trình giả lập iOS
+        run: ./gradlew :core:iosSimulatorArm64Test --console=plain
+
+      - name: XCFramework LichAmCore
+        run: ./gradlew :core:assembleLichAmCoreReleaseXCFramework --console=plain
+
+      - name: App iOS trên trình giả lập, chụp màn
+        run: bash iosApp/scripts/ci-screens.sh

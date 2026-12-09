@@ -1,0 +1,55 @@
+# Dự án Xcode sinh từ tệp này bằng XcodeGen (không commit .xcodeproj): `cd iosApp && xcodegen generate`.
+# Trước khi build: `./gradlew :core:assembleLichAmCoreReleaseXCFramework` (ở thư mục gốc) để có LichAmCore.xcframework.
+# Kế hoạch: Dropbox LichAm/Docs/02-Specs/DE-XUAT-ios-native.md.
+name: LichAm
+options:
+  bundleIdPrefix: com.rvn
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: 2XKY93C4PA
+    # Cập nhật đè lên bản Flutter (2.1.6, build 216): phiên bản 3.0.0, số build khớp Android.
+    MARKETING_VERSION: "3.0.0"
+    CURRENT_PROJECT_VERSION: "300000"
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+targets:
+  LichAm:
+    type: application
+    platform: iOS
+    sources:
+      - path: LichAm
+      # Font dùng chung một bản với Android (SVN-Gilroy, Playfair, LichAm Display).
+      - path: ../androidApp/src/main/res/font
+        buildPhase: resources
+      # Văn khấn (thẻ cúng lễ ở Trang chủ): cùng tệp với Android.
+      - path: ../androidApp/src/main/assets/vankhan.json
+        buildPhase: resources
+    dependencies:
+      - framework: ../core/build/XCFrameworks/release/LichAmCore.xcframework
+        embed: false
+    info:
+      path: LichAm/Info.plist
+      properties:
+        CFBundleDisplayName: Lịch Âm
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        # Màn chờ: chưa có danh mục ảnh (thêm cùng biểu tượng app ở đợt 8).
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIAppFonts:
+          - gilroy_regular.ttf
+          - gilroy_medium.ttf
+          - gilroy_bold.ttf
+          - gilroy_light.ttf
+          - playfair_regular.ttf
+          - playfair_bold.ttf
+          - licham_display_extrabold.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rvn.licham
+        PRODUCT_NAME: LichAm

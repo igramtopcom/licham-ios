@@ -1,0 +1,36 @@
+import SwiftUI
+
+/// Thang chữ `Type.*` (docs/design/TYPOGRAPHY.md), cỡ gốc tính bằng điểm ở cỡ chữ mặc định, phóng theo Dynamic Type.
+/// Chỉ dùng các token này; cần cỡ khác thì đề xuất token mới cho chủ sản phẩm duyệt.
+enum LAType {
+    static let greeting = gilroy(22, bold: true)
+    static let title = gilroy(19, bold: true)
+    static let emphasis = gilroy(17, bold: true)
+    static let body = gilroy(16)
+    static let bodyStrong = gilroy(16, bold: true)
+    /// Nội dung chính: giờ, hướng, lý do, câu giải thích.
+    static let secondary = gilroy(15)
+    static let secondaryStrong = gilroy(15, bold: true)
+    /// Chữ phụ: chú thích, ngày âm trong danh sách.
+    static let label = gilroy(14)
+    static let labelStrong = gilroy(14, bold: true)
+    /// Chỉ nhãn nhỏ dạng chip.
+    static let chip = gilroy(12, bold: true)
+    static let stripDay = gilroy(20, bold: true)
+    /// Chữ nhỏ của dải tuần (thứ, số âm): 13, như `Meta` ở CalendarStrip.kt.
+    static let meta = gilroy(13)
+    static let metaStrong = gilroy(13, bold: true)
+    static let proverb = gilroy(16).italic()
+
+    /// Số ngày to trên tờ lịch: Playfair (bản cắt "LichAm Display" độ đậm 800), ngoại lệ đã duyệt.
+    static func dayNumber(_ size: CGFloat) -> Font {
+        .custom("LichAmDisplay-ExtraBold", size: size, relativeTo: .largeTitle)
+    }
+
+    /// Chiều cao dòng 1,4 lần cỡ chữ như Android: thêm khoảng cách dòng 0,4 lần cỡ.
+    static func spacing(_ size: CGFloat) -> CGFloat { size * 0.4 }
+
+    private static func gilroy(_ size: CGFloat, bold: Bool = false) -> Font {
+        .custom(bold ? "SVN-GilroyBold" : "SVN-Gilroy", size: size, relativeTo: .body)
+    }
+}

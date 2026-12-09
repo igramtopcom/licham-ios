@@ -1,0 +1,22 @@
+import Foundation
+import LichAmCore
+
+/// "Hôm nay" và giờ hiện tại theo giờ máy (như `AppZone` bên Android); âm lịch vẫn tính theo UTC+7 trong lõi.
+/// Bản thử có thể đặt ngày, giờ giả qua tham số chạy `-qa_date 2027-02-06 -qa_hour 9` (chụp màn trên CI).
+enum AppZone {
+    static func todayJd(now: Date = Date()) -> Int32 {
+        if let qa = UserDefaults.standard.string(forKey: "qa_date") {
+            let p = qa.split(separator: "-").compactMap { Int32($0) }
+            if p.count == 3 { return LunarCalendar.shared.jdFromDate(day: p[2], month: p[1], year: p[0]) }
+        }
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: now)
+        return LunarCalendar.shared.jdFromDate(day: Int32(c.day!), month: Int32(c.month!), year: Int32(c.year!))
+    }
+
+    static func hour(now: Date = Date()) -> Int32 {
+        if UserDefaults.standard.object(forKey: "qa_hour") != nil {
+            return Int32(UserDefaults.standard.integer(forKey: "qa_hour"))
+        }
+        return Int32(Calendar.current.component(.hour, from: now))
+    }
+}
