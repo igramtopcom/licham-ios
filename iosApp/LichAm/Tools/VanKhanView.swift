@@ -124,7 +124,7 @@ struct VanKhanView: View {
         let left: Int = Int(o.jd - today)
         let whenText: String = left == 0 ? "hôm nay" : (left == 1 ? "ngày mai" : "còn \(left) ngày")
         let s = LunarCalendar.shared.jdToDate(jd: o.jd)
-        let l = LunarCalendar.shared.jdToLunar(jd: o.jd)
+        let l = EventText.shared.lunarOf(jd: o.jd)
         let wd: String = Self.weekdays[Int(HomeTextKt.weekdayIndex(jd: o.jd))]
         let dateText: String = "\(wd) \(s.day)/\(s.month)"
         let lunarText: String = "\(l.day)/\(l.month) âm"
