@@ -57,7 +57,7 @@ struct VanKhanView: View {
                         }
                         ForEach(Array(results.enumerated()), id: \.element.id) { i, p in
                             if i > 0 { Hairline() }
-                            VkRowView(title: p.short, sub: p.sub) { open(p.id, jd: today) }
+                            VkRowView(title: p.name, sub: p.sub) { open(p.id, jd: today) }
                         }
                     }
                     .card()
@@ -111,45 +111,57 @@ struct VanKhanView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Lễ sắp tới").font(LAType.labelStrong).foregroundColor(LAColor.ink2)
             ForEach(Array(list.enumerated()), id: \.offset) { k, o in
-                if k > 0 { Hairline() }
-                let expanded = k == 0 || openMore == k
-                let left = Int(o.jd - today)
-                let whenText = left == 0 ? "hôm nay" : (left == 1 ? "ngày mai" : "còn \(left) ngày")
-                let s = LunarCalendar.shared.jdToDate(jd: o.jd)
-                let l = LunarCalendar.shared.jdToLunar(jd: o.jd)
-                let wd = HomeTextKt.WEEKDAY_NAMES[Int(HomeTextKt.weekdayIndex(jd: o.jd))]
-                if !expanded {
-                    Button { withAnimation(.easeInOut(duration: 0.2)) { openMore = k } } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(o.label).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
-                                Text("\(wd) \(s.day)/\(s.month) · \(l.day)/\(l.month) âm · \(whenText)").font(LAType.label).foregroundColor(LAColor.ink2)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.down").font(.system(size: 14, weight: .bold)).foregroundColor(LAColor.lunar)
-                        }
-                        .frame(minHeight: 56).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(o.label).font(k == 0 ? LAType.title : LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
-                        (Text("\(wd) \(s.day)/\(s.month) · ") + Text("\(l.day)/\(l.month) âm").font(LAType.secondaryStrong).foregroundColor(LAColor.lunar) + Text(" · \(whenText)"))
-                            .font(LAType.secondary).foregroundColor(LAColor.ink2)
-                    }
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(o.rows.enumerated()), id: \.offset) { i, r in
-                            if i > 0 { Hairline() }
-                            VkRowView(title: r.title, sub: r.sub.isEmpty ? nil : r.sub, number: o.ordered ? i + 1 : nil) { open(r.id, jd: o.jd) }
-                        }
-                    }
-                    if o.ordered {
-                        Text("Khấn lần lượt theo số. Nhà chỉ có một ban thờ thì khấn bài Gia tiên là đủ.").font(LAType.label).foregroundColor(LAColor.ink2)
-                    }
-                }
+                soonItem(k, o)
             }
         }
         .card()
+    }
+
+    private static let weekdays = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"]
+
+    @ViewBuilder private func soonItem(_ k: Int, _ o: VkOccasion) -> some View {
+        let expanded: Bool = k == 0 || openMore == k
+        let left: Int = Int(o.jd - today)
+        let whenText: String = left == 0 ? "hôm nay" : (left == 1 ? "ngày mai" : "còn \(left) ngày")
+        let s = LunarCalendar.shared.jdToDate(jd: o.jd)
+        let l = LunarCalendar.shared.jdToLunar(jd: o.jd)
+        let wd: String = Self.weekdays[Int(HomeTextKt.weekdayIndex(jd: o.jd))]
+        let dateText: String = "\(wd) \(s.day)/\(s.month)"
+        let lunarText: String = "\(l.day)/\(l.month) âm"
+        if k > 0 { Hairline() }
+        if !expanded {
+            Button { withAnimation(.easeInOut(duration: 0.2)) { openMore = k } } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(o.label).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                        Text("\(dateText) · \(lunarText) · \(whenText)").font(LAType.label).foregroundColor(LAColor.ink2)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.down").font(.system(size: 14, weight: .bold)).foregroundColor(LAColor.lunar)
+                }
+                .frame(minHeight: 56).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(o.label).font(k == 0 ? LAType.title : LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                (Text("\(dateText) · ") + Text(lunarText).font(LAType.secondaryStrong).foregroundColor(LAColor.lunar) + Text(" · \(whenText)"))
+                    .font(LAType.secondary).foregroundColor(LAColor.ink2)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(o.rows.enumerated()), id: \.offset) { i, r in
+                    soonRow(i, r, o)
+                }
+            }
+            if o.ordered {
+                Text("Khấn lần lượt theo số. Nhà chỉ có một ban thờ thì khấn bài Gia tiên là đủ.").font(LAType.label).foregroundColor(LAColor.ink2)
+            }
+        }
+    }
+
+    @ViewBuilder private func soonRow(_ i: Int, _ r: VkRow, _ o: VkOccasion) -> some View {
+        if i > 0 { Hairline() }
+        VkRowView(title: r.title, sub: r.sub.isEmpty ? nil : r.sub, number: o.ordered ? i + 1 : nil) { open(r.id, jd: o.jd) }
     }
 
     private func listCard(_ title: String, _ list: [VkEntry]) -> some View {
@@ -157,7 +169,7 @@ struct VanKhanView: View {
             Text(title).font(LAType.title).foregroundColor(LAColor.ink).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
             ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
                 if i > 0 { Hairline() }
-                VkRowView(title: p.short, sub: p.sub) { open(p.id, jd: today) }
+                VkRowView(title: p.name, sub: p.sub) { open(p.id, jd: today) }
             }
         }
         .card()
@@ -177,7 +189,7 @@ struct VanKhanView: View {
             .padding(.bottom, 4)
             ForEach(Array((allPopular ? pop : Array(pop.prefix(5))).enumerated()), id: \.element.id) { i, p in
                 if i > 0 { Hairline() }
-                VkRowView(title: p.short, sub: p.sub) { open(p.id, jd: today) }
+                VkRowView(title: p.name, sub: p.sub) { open(p.id, jd: today) }
             }
         }
         .card()
@@ -222,7 +234,7 @@ struct VanKhanCategoryView: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
                     if i > 0 { Hairline() }
-                    VkRowView(title: p.short, sub: p.sub, pinned: prefs.isFavorite(p.id)) {
+                    VkRowView(title: p.name, sub: p.sub, pinned: prefs.isFavorite(p.id)) {
                         prefs.opened(p.id)
                         reading = VkOpen(id: p.id, jd: AppZone.todayJd())
                     }

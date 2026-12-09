@@ -21,7 +21,10 @@ data class VkEntry(
     val cats: List<String>, val popular: Boolean,
     val monthly: Int? = null,
     val yearly: List<Pair<Int, Int>> = emptyList(),
-)
+) {
+    /** Tên ngắn của bài (tên `short` trùng từ khóa C khi xuất sang Swift). */
+    val name: String get() = short
+}
 
 /** Một nhóm "Theo dịp": mã, tên, dòng gợi ý, số bài. */
 data class VkCat(val key: String, val label: String, val hint: String, val count: Int)
