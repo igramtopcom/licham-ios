@@ -55,6 +55,12 @@ xshot() { # tên, giao diện, cỡ chữ, ngày, giờ, rồi các cặp khóa 
 
 # Lần mở đầu sau khi cài chậm (nạp font, khởi tạo core): mở trước một lần để ảnh đầu không trắng.
 xcrun simctl launch "$DEV" com.rvn.licham >/dev/null; sleep 12
+# App thoát lúc mở thì in lý do (Kotlin, Swift) để sửa từ nhật ký CI.
+if ! xcrun simctl spawn "$DEV" launchctl list 2>/dev/null | grep -q com.rvn.licham; then
+  echo "===APP KHÔNG CHẠY SAU KHI MỞ==="
+  xcrun simctl spawn "$DEV" log show --last 3m --style compact --predicate 'process == "LichAm"' 2>/dev/null | grep -iE "exception|fatal|crash|abort|Uncaught|error" | head -60 || true
+  for f in ~/Library/Logs/DiagnosticReports/LichAm*; do [ -f "$f" ] && head -c 6000 "$f"; done
+fi
 shot home-light light large 2026-12-09 10
 shot home-dark dark large 2026-12-09 10
 shot home-large light extra-extra-extra-large 2026-12-09 10

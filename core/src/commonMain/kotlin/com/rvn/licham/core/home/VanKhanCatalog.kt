@@ -122,11 +122,20 @@ object VanKhanCatalog {
 
     private val FILLER = setOf("xem", "chon", "ngay", "tot", "dep", "cung", "van", "khan", "bai", "le", "tim")
     private val SEPARATORS = Regex("""[\s,.;:/–-]+""")
-    private val WORD_BREAK = Regex("""[^\p{L}\p{N}]+""")
+    /** Tách từ theo chữ cái, chữ số (không dùng lớp Unicode của Regex cho chắc trên Kotlin/Native). */
+    private fun words(s: String): List<String> {
+        val out = ArrayList<String>()
+        val b = StringBuilder()
+        for (c in s) {
+            if (c.isLetterOrDigit()) b.append(c) else if (b.isNotEmpty()) { out += b.toString(); b.clear() }
+        }
+        if (b.isNotEmpty()) out += b.toString()
+        return out
+    }
 
     private class Tokens(texts: List<String>) {
-        val plain: List<String> = texts.flatMap { fold(it).split(WORD_BREAK).filter(String::isNotEmpty) }
-        val marked: List<String> = texts.flatMap { it.lowercase().split(WORD_BREAK).filter(String::isNotEmpty) }
+        val plain: List<String> = texts.flatMap { words(fold(it)) }
+        val marked: List<String> = texts.flatMap { words(it.lowercase()) }
         val head: String = fold(texts.firstOrNull().orEmpty())
     }
 
