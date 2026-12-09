@@ -35,18 +35,6 @@ jobs:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
-      - name: Gỡ lỗi khóa font (tạm)
-        env:
-          FONT_KEY: ${{ secrets.FONT_KEY }}
-        run: |
-          printf %s "$FONT_KEY" | shasum -a 256 | cut -c1-16
-          printf %s "$FONT_KEY" | wc -c
-          shasum -a 256 assets/fonts.tar.enc
-          head -c 16 assets/fonts.tar.enc | xxd
-          OPENSSL="$(brew --prefix openssl@3)/bin/openssl"; "$OPENSSL" version
-          "$OPENSSL" enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 200000 -pass env:FONT_KEY -in assets/fonts.tar.enc -out /tmp/f.tar; echo "exit $?"
-          file /tmp/f.tar; head -c 300 /tmp/f.tar | xxd | head -5
-
       - name: Giải mã font
         env:
           FONT_KEY: ${{ secrets.FONT_KEY }}
