@@ -44,10 +44,10 @@ jobs:
           ls androidApp/src/main/res/font
 
       - name: Test lõi trên trình giả lập iOS
-        run: ./gradlew :core:iosSimulatorArm64Test --console=plain
+        run: bash gradlew :core:iosSimulatorArm64Test --console=plain
 
       - name: XCFramework LichAmCore
-        run: ./gradlew :core:assembleLichAmCoreReleaseXCFramework --console=plain
+        run: bash gradlew :core:assembleLichAmCoreReleaseXCFramework --console=plain
 
       - name: App iOS trên trình giả lập, chụp màn
         run: bash iosApp/scripts/ci-screens.sh
