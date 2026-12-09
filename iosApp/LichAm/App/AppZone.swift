@@ -19,4 +19,12 @@ enum AppZone {
         }
         return Int32(Calendar.current.component(.hour, from: now))
     }
+
+    /// Phút hiện tại; bản thử đặt qua `-qa_minute` (mặc định 0 khi có `-qa_hour`).
+    static func minute(now: Date = Date()) -> Int32 {
+        if UserDefaults.standard.object(forKey: "qa_hour") != nil {
+            return Int32(UserDefaults.standard.integer(forKey: "qa_minute"))
+        }
+        return Int32(Calendar.current.component(.minute, from: now))
+    }
 }

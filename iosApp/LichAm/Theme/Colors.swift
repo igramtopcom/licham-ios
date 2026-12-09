@@ -31,6 +31,8 @@ enum LAColor {
     static let track = dyn(0xD9CDB4, 0x45403A)
     /// Nền cột biểu đồ Ngày tốt 2 tuần tới.
     static let bar = dyn(0xE6DDCB, 0x3A362F)
+    /// Nền ô giờ hắc đạo đang là hiện tại (tetContainer Android).
+    static let redContainer = dyn(0xFBEAE6, 0x3A221E)
     static let perf = dyn(0xD8CBB1, 0x4A453C)
     static let stack1 = dyn(0xEDE5D4, 0x26231E)
     static let stack2 = dyn(0xF4EDDF, 0x2B2822)

@@ -10,6 +10,8 @@ struct HomeView: View {
     @State private var expanded = UserDefaults.standard.string(forKey: "qa_month") == "open"
     @State private var monthY: Int32 = LunarCalendar.shared.jdToDate(jd: AppZone.todayJd()).year
     @State private var monthM: Int32 = LunarCalendar.shared.jdToDate(jd: AppZone.todayJd()).month
+    /// Chi tiết ngày đang mở (đẩy lên trên Trang chủ). Bản thử mở sẵn qua `-qa_detail open`.
+    @State private var showDetail = UserDefaults.standard.string(forKey: "qa_detail") == "open"
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dts
 
@@ -18,6 +20,7 @@ struct HomeView: View {
     var body: some View {
         let s = sheet
         let tone: Tone = s.tetMode ? .tet : .normal
+        NavigationStack {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -33,7 +36,7 @@ struct HomeView: View {
                     if !expanded { showMonthOf(jd) }
                     withAnimation(.easeInOut(duration: 0.24)) { expanded.toggle() }
                 }
-                TearableSheet(sheet: s, onPrev: { jd -= 1 }, onNext: { jd += 1 })
+                TearableSheet(sheet: s, onPrev: { jd -= 1 }, onNext: { jd += 1 }, onDetail: { showDetail = true })
                     .padding(.top, 4)
                     .id("sheet")
                 if !s.isToday {
@@ -75,6 +78,9 @@ struct HomeView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             // Dải cao 0 ở mép trên vùng an toàn; nền của nó tràn lên phủ vùng giờ, pin.
             Color.clear.frame(height: 0).background(LAColor.bg.ignoresSafeArea(edges: .top))
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $showDetail) { DayDetailView(jd: jd, todayJd: todayJd) }
         }
         .environment(\.tone, tone)
         .tint(tone.acc)

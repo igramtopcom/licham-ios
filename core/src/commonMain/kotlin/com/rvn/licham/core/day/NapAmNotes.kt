@@ -6,6 +6,19 @@ package com.rvn.licham.core.day
  * kèm quan hệ sinh khắc của hành. Đã qua một vòng soát văn hóa (Thạch Lựu là cây lựu; Kim Bạch là lá mỏng; Phú Đăng là đèn có chụp).
  */
 object NapAmNotes {
+    /** Nghĩa nôm của 30 nạp âm. */
+    val GLOSS: Map<String, String> = mapOf(
+        "Hải Trung Kim" to "vàng trong biển", "Kiếm Phong Kim" to "kim loại mũi kiếm", "Bạch Lạp Kim" to "vàng trong sáp trắng",
+        "Sa Trung Kim" to "vàng trong cát", "Kim Bạch Kim" to "vàng lá dát mỏng", "Thoa Xuyến Kim" to "vàng trang sức",
+        "Đại Lâm Mộc" to "gỗ rừng già", "Dương Liễu Mộc" to "gỗ cây liễu", "Tùng Bách Mộc" to "gỗ tùng bách",
+        "Bình Địa Mộc" to "cây đồng bằng", "Tang Đố Mộc" to "gỗ cây dâu", "Thạch Lựu Mộc" to "gỗ cây lựu",
+        "Giản Hạ Thủy" to "nước khe suối", "Tuyền Trung Thủy" to "nước giữa giếng", "Trường Lưu Thủy" to "nước sông dài",
+        "Thiên Hà Thủy" to "nước trên trời", "Đại Khê Thủy" to "nước khe lớn", "Đại Hải Thủy" to "nước biển lớn",
+        "Lư Trung Hỏa" to "lửa trong lò", "Sơn Đầu Hỏa" to "lửa trên núi", "Tích Lịch Hỏa" to "lửa sấm sét",
+        "Sơn Hạ Hỏa" to "lửa chân núi", "Phú Đăng Hỏa" to "lửa đèn có chụp", "Thiên Thượng Hỏa" to "lửa mặt trời",
+        "Lộ Bàng Thổ" to "đất ven đường", "Thành Đầu Thổ" to "đất mặt thành", "Ốc Thượng Thổ" to "đất mái ngói",
+        "Bích Thượng Thổ" to "đất tường vách", "Đại Trạch Thổ" to "đất đầm lớn", "Sa Trung Thổ" to "đất pha cát",
+    )
     /** Câu hình tượng của 30 nạp âm (khóa là tên như [com.rvn.licham.core.data.NapAm.name]). */
     val IMAGE: Map<String, String> = mapOf(
         "Hải Trung Kim" to "Kim loại nằm sâu dưới đáy biển: quý mà ẩn, ít ai thấy.",

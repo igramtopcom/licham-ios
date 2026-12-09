@@ -26,11 +26,11 @@ xcrun simctl boot "$DEV" || true
 xcrun simctl bootstatus "$DEV" -b
 xcrun simctl install "$DEV" "$APP"
 
-shot() { # tên, giao diện (light/dark), cỡ chữ, ngày, giờ, [cuộn tới], [lịch tháng: open], [bài khấn: list/read/offer]
+shot() { # tên, giao diện (light/dark), cỡ chữ, ngày, giờ, [cuộn tới], [lịch tháng: open], [bài khấn: list/read/offer], [chi tiết: open], [chi tiết cuộn tới]
   xcrun simctl ui "$DEV" appearance "$2"
   xcrun simctl ui "$DEV" content_size "$3"
   xcrun simctl terminate "$DEV" com.rvn.licham >/dev/null 2>&1 || true
-  xcrun simctl launch "$DEV" com.rvn.licham -qa_date "$4" -qa_hour "$5" -qa_scroll "${6:-}" -qa_month "${7:-}" -qa_prayer "${8:-}" >/dev/null
+  xcrun simctl launch "$DEV" com.rvn.licham -qa_date "$4" -qa_hour "$5" -qa_scroll "${6:-}" -qa_month "${7:-}" -qa_prayer "${8:-}" -qa_detail "${9:-}" -qa_detail_scroll "${10:-}" >/dev/null
   sleep 6
   xcrun simctl io "$DEV" screenshot "build/$1.png" >/dev/null
   sips -s format jpeg -s formatOptions 55 -Z 1000 "build/$1.png" --out "build/$1.jpg" >/dev/null
@@ -68,3 +68,11 @@ shot home-upcoming light large 2026-12-09 10 upcoming
 shot home-chart light large 2026-12-09 10 chart
 shot home-chart-dark dark large 2026-12-09 10 chart
 shot home-chart-large light extra-extra-extra-large 2026-12-09 10 chart
+shot detail-top light large 2026-12-09 10 "" "" "" open
+shot detail-top-dark dark large 2026-12-09 10 "" "" "" open
+shot detail-top-large light extra-extra-extra-large 2026-12-09 10 "" "" "" open
+shot detail-hours light large 2026-12-09 10 "" "" "" open hours
+shot detail-travel light large 2026-12-09 10 "" "" "" open travel
+shot detail-lookup light large 2026-12-09 10 "" "" "" open lookup
+shot detail-tet light large 2027-02-06 9 "" "" "" open
+shot detail-ram-dark dark large 2026-12-23 8 "" "" "" open travel

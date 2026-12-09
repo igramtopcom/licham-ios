@@ -73,13 +73,15 @@ struct TearableSheet: View {
     let sheet: HomeSheet
     let onPrev: () -> Void
     let onNext: () -> Void
+    /// Chạm ô đánh giá (hoặc ô ngày Tết): mở Chi tiết ngày.
+    var onDetail: () -> Void = {}
     @State private var drag: CGFloat = 0
     @State private var width: CGFloat = 360
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let frac = min(abs(drag) / max(width, 1), 1)
-        SheetFace(sheet: sheet, onPrev: onPrev, onNext: onNext)
+        SheetFace(sheet: sheet, onPrev: onPrev, onNext: onNext, onDetail: onDetail)
             .background(GeometryReader { g in Color.clear.onAppear { width = g.size.width } })
             .offset(x: reduceMotion ? 0 : drag, y: reduceMotion ? 0 : 30 * frac * (drag < 0 ? 1 : 0))
             .rotationEffect(.degrees(reduceMotion || drag >= 0 ? 0 : -14 * frac), anchor: .topTrailing)
@@ -115,6 +117,7 @@ struct SheetFace: View {
     let sheet: HomeSheet
     let onPrev: () -> Void
     let onNext: () -> Void
+    var onDetail: () -> Void = {}
     @Environment(\.tone) private var tone
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var dts
@@ -141,7 +144,7 @@ struct SheetFace: View {
                 Perforation()
                 CanChiLines(items: sheet.canChiItems)
                 proverb
-                if let t = sheet.tetDay { TetDayRow(tet: t) } else { ScoreRow(sheet: sheet, onInfo: { showGradeInfo = true }) }
+                if let t = sheet.tetDay { TetDayRow(tet: t, onDetail: onDetail) } else { ScoreRow(sheet: sheet, onInfo: { showGradeInfo = true }, onDetail: onDetail) }
             }
             .background(paperBackground(dark: dark, large: large))
             .clipShape(shape)
@@ -638,6 +641,7 @@ struct GradeRing: View {
 struct ScoreRow: View {
     let sheet: HomeSheet
     let onInfo: () -> Void
+    var onDetail: () -> Void = {}
     @Environment(\.tone) private var tone
     @ScaledMetric(relativeTo: .body) private var ring: CGFloat = 40
 
@@ -670,14 +674,19 @@ struct ScoreRow: View {
         .background(LAColor.paper2)
         .overlay(alignment: .top) { Rectangle().fill(LAColor.line2).frame(height: 1) }
         .overlay(alignment: .bottomTrailing) { PageCurl().frame(width: 22, height: 22) }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onDetail)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Đánh giá ngày: \(sheet.gradeTitle). \(sheet.reason). \(sheet.advice)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Xem chi tiết ngày", onDetail)
     }
 }
 
 /// Ô ngày Tết thay ô đánh giá (ngày cuối năm, mùng 1–3): lời ấm, mùng 1–3 thêm giờ và hướng xuất hành.
 struct TetDayRow: View {
     let tet: SheetTetDay
+    var onDetail: () -> Void = {}
     @Environment(\.tone) private var tone
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -701,7 +710,11 @@ struct TetDayRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LAColor.paper2)
         .overlay(alignment: .top) { Rectangle().fill(LAColor.line2).frame(height: 1) }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onDetail)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Xem chi tiết ngày", onDetail)
     }
 }
 
