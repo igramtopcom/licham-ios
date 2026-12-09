@@ -11,6 +11,7 @@ struct HomeView: View {
     @State private var monthY: Int32 = LunarCalendar.shared.jdToDate(jd: AppZone.todayJd()).year
     @State private var monthM: Int32 = LunarCalendar.shared.jdToDate(jd: AppZone.todayJd()).month
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dts
 
     private var sheet: HomeSheet { HomeSheets.shared.of(jd: jd, todayJd: todayJd, hour: AppZone.hour()) }
 
@@ -20,14 +21,7 @@ struct HomeView: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(s.greeting)
-                        .font(LAType.greeting).foregroundColor(LAColor.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    Text(s.solarMonthLine).font(LAType.secondary).foregroundColor(LAColor.ink3)
-                }
-                .padding(.top, 8)
+                header(s)
                 if expanded {
                     MonthGridView(year: monthY, month: monthM, selected: jd, today: todayJd,
                                   onSelect: { jd = $0 }, onMonth: { y, m in monthY = y; monthM = m },
@@ -39,7 +33,9 @@ struct HomeView: View {
                     if !expanded { showMonthOf(jd) }
                     withAnimation(.easeInOut(duration: 0.24)) { expanded.toggle() }
                 }
-                CalendarSheetView(sheet: s, onPrev: { jd -= 1 }, onNext: { jd += 1 })
+                TearableSheet(sheet: s, onPrev: { jd -= 1 }, onNext: { jd += 1 })
+                    .padding(.top, 4)
+                    .id("sheet")
                 if !s.isToday {
                     Button { jd = todayJd } label: {
                         Text("Về hôm nay").font(LAType.labelStrong).foregroundColor(tone.acc)
@@ -47,7 +43,6 @@ struct HomeView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                GradeCard(sheet: s)
                 if let le = s.le { LeCardView(le: le).id("le") }
                 if let eve = s.eve { EveCardView(eve: eve).id("eve") }
                 HoursCard(sheet: s)
@@ -60,7 +55,7 @@ struct HomeView: View {
             // Chỉ cho ảnh chụp kiểm thử (CI): -qa_scroll nenky (cuối trang), le, eve (thẻ cúng lễ, thẻ hôm trước).
             if let target = UserDefaults.standard.string(forKey: "qa_scroll"), !target.isEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    proxy.scrollTo(target, anchor: target == "nenky" ? .bottom : .center)
+                    proxy.scrollTo(target, anchor: target == "nenky" || target == "sheet" ? .bottom : .center)
                 }
             }
         }
@@ -85,6 +80,20 @@ struct HomeView: View {
 }
 
 extension HomeView {
+    /// Lời chào và nút viên "Tháng 12 ⌄" mở lịch tháng (chữ lớn: nút xuống dòng riêng).
+    @ViewBuilder fileprivate func header(_ s: HomeSheet) -> some View {
+        let greeting = Text(s.greeting).font(LAType.greeting).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+        let pill = MonthPill(month: expanded ? monthM : LunarCalendar.shared.jdToDate(jd: jd).month, open: expanded) {
+            if !expanded { showMonthOf(jd) }
+            withAnimation(.easeInOut(duration: 0.24)) { expanded.toggle() }
+        }
+        if dts >= .xxxLarge {
+            VStack(alignment: .leading, spacing: 10) { greeting; pill }.padding(.top, 8)
+        } else {
+            HStack(alignment: .center) { greeting; Spacer(minLength: 8); pill }.padding(.top, 8)
+        }
+    }
+
     /// Lưới tháng mở ra ở tháng của ngày đang chọn.
     fileprivate func showMonthOf(_ day: Int32) {
         let d = LunarCalendar.shared.jdToDate(jd: day)
@@ -194,141 +203,25 @@ struct DayCell: View {
     }
 }
 
-/// Tờ lịch: nửa trái dương lịch, nửa phải âm lịch, chip, can chi, câu tục ngữ.
-struct CalendarSheetView: View {
-    let sheet: HomeSheet
-    let onPrev: () -> Void
-    let onNext: () -> Void
-    @Environment(\.tone) private var tone
-
-    var body: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 0) {
-                half(caption: "Dương lịch", number: sheet.solarDay, color: sheet.dayOff ? LAColor.red : tone.solar,
-                     lines: [sheet.weekday, sheet.solarMonthLine])
-                Rectangle().fill(LAColor.line).frame(width: 1).padding(.vertical, 8)
-                half(caption: "Âm lịch", number: sheet.lunarDay, color: LAColor.lunar,
-                     lines: [sheet.lunarMonthName, sheet.lunarYearLine, sheet.lunarMonthLength])
-            }
-            HStack {
-                RoundButton(symbol: "chevron.left", label: "Hôm trước", action: onPrev)
-                Spacer()
-                ChipsRow(chips: sheet.chips)
-                Spacer()
-                RoundButton(symbol: "chevron.right", label: "Ngày mai", action: onNext)
-            }
-            VStack(spacing: 2) {
-                Text(sheet.canChiItems.prefix(2).joined(separator: " · "))
-                    .font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
-                Text(sheet.canChiItems.dropFirst(2).joined(separator: " · "))
-                    .font(LAType.secondary).foregroundColor(LAColor.ink3)
-            }
-            .multilineTextAlignment(.center)
-            Text(sheet.proverbQuoted ? "“\(sheet.proverb)”" : sheet.proverb)
-                .font(sheet.proverbQuoted ? LAType.proverb : LAType.body)
-                .foregroundColor(LAColor.ink3)
-                .multilineTextAlignment(.center)
-                .lineSpacing(LAType.spacing(16))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity)
-        // Dịp Tết: gáy tờ lịch son (như `bind` của tông Tết Android), cắt theo góc bo của tờ.
-        .background(
-            ZStack(alignment: .top) {
-                LAColor.paper
-                if sheet.tetMode { tone.accFill.frame(height: 5) }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-        )
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(LAColor.line, lineWidth: 1))
-        .gesture(DragGesture(minimumDistance: 30).onEnded { v in
-            if v.translation.width < -60 { onNext() } else if v.translation.width > 60 { onPrev() }
-        })
-        .accessibilityAction(named: "Ngày trước", onPrev)
-        .accessibilityAction(named: "Ngày sau", onNext)
-    }
-
-    private func half(caption: String, number: Int32, color: Color, lines: [String]) -> some View {
-        VStack(spacing: 2) {
-            Text(caption.uppercased()).font(LAType.labelStrong).kerning(0.3).foregroundColor(LAColor.ink3)
-            Text("\(number)").font(LAType.dayNumber(64)).foregroundColor(color)
-                .minimumScaleFactor(0.7).lineLimit(1)
-            Text(lines[0]).font(LAType.emphasis).foregroundColor(color).multilineTextAlignment(.center)
-            ForEach(lines.dropFirst(), id: \.self) { l in
-                Text(l).font(LAType.secondary).foregroundColor(LAColor.ink3).multilineTextAlignment(.center)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-struct ChipsRow: View {
-    let chips: [SheetChip]
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { content }
-            VStack(spacing: 6) { content }
-        }
-    }
-
-    @ViewBuilder private var content: some View {
-        ForEach(chips, id: \.label) { c in
-            HStack(spacing: 6) {
-                if c.tone != 0 {
-                    // Hoàng đạo chấm đặc vàng; Hắc đạo vòng rỗng xám (như Home Android).
-                    Circle()
-                        .strokeBorder(c.tone > 0 ? LAColor.gold : LAColor.hac, lineWidth: c.tone > 0 ? 0 : 1.5)
-                        .background(Circle().fill(c.tone > 0 ? LAColor.gold : Color.clear))
-                        .frame(width: 8, height: 8)
-                }
-                Text(c.label).font(LAType.labelStrong).foregroundColor(LAColor.ink2)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(Capsule().fill(LAColor.chip))
-        }
-    }
-}
-
-struct RoundButton: View {
-    let symbol: String
-    let label: String
+/// Nút viên chọn tháng ở đầu trang (MonthChip Android): nền giấy viền mảnh; đang mở lịch tháng thì nền màu nhấn nhạt, mũi tên lên.
+struct MonthPill: View {
+    let month: Int32
+    let open: Bool
     let action: () -> Void
     @Environment(\.tone) private var tone
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundColor(tone.acc)
-                .frame(width: 44, height: 44)
-                .background(Circle().stroke(LAColor.control, lineWidth: 1))
-        }
-        .accessibilityLabel(label)
-    }
-}
-
-/// Thẻ "ĐÁNH GIÁ NGÀY": 5 đoạn tô theo mức (không hiện số điểm), tiêu đề, lý do, lời khuyên.
-struct GradeCard: View {
-    let sheet: HomeSheet
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("ĐÁNH GIÁ NGÀY").font(LAType.labelStrong).kerning(0.3).foregroundColor(LAColor.ink3)
-            HStack(spacing: 12) {
-                HStack(spacing: 3) {
-                    ForEach(0..<5, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(i < Int(sheet.gradeSegments) ? LAColor.grade(sheet.gradeLevel) : LAColor.line)
-                            .frame(width: 10, height: 18)
-                    }
-                }
-                .accessibilityHidden(true)
-                Text(sheet.gradeTitle).font(LAType.title).foregroundColor(LAColor.ink)
+            HStack(spacing: 6) {
+                Text("Tháng \(month)").font(LAType.emphasis).foregroundColor(LAColor.ink)
+                Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .semibold)).foregroundColor(LAColor.ink2)
             }
-            Text(sheet.reason).font(LAType.secondary).foregroundColor(LAColor.ink2)
-                .lineSpacing(LAType.spacing(15)).fixedSize(horizontal: false, vertical: true)
-            Text(sheet.advice).font(LAType.label.italic()).foregroundColor(LAColor.ink3)
-                .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 48)
+            .background(Capsule().fill(open ? tone.accContainer : LAColor.paper))
+            .overlay(Capsule().stroke(open ? Color.clear : LAColor.line, lineWidth: 1))
         }
-        .card()
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .accessibilityLabel(open ? "Đóng lịch tháng" : "Mở lịch tháng \(month)")
     }
 }
 

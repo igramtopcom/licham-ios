@@ -21,6 +21,12 @@ enum LAType {
     static let meta = gilroy(13)
     static let metaStrong = gilroy(13, bold: true)
     static let proverb = gilroy(16).italic()
+    /// Tiêu đề mức đánh giá ("Ngày bình thường"), ô ngày Tết: 18 đậm như `Type.scoreLabel`.
+    static let scoreLabel = gilroy(18, bold: true)
+    /// Nhãn chữ hoa nhỏ ("ĐÁNH GIÁ NGÀY"): 12 đậm, giãn chữ 0,6.
+    static let caps = gilroy(12, bold: true)
+    /// Chữ vừa (độ đậm Medium) cho nhãn "Dương lịch / Âm lịch", chip thường.
+    static let secondaryMedium = Font.custom("SVN-GilroyMedium", size: 15, relativeTo: .body)
 
     /// Số ngày to trên tờ lịch: Playfair (bản cắt "LichAm Display" độ đậm 800), ngoại lệ đã duyệt.
     static func dayNumber(_ size: CGFloat) -> Font {

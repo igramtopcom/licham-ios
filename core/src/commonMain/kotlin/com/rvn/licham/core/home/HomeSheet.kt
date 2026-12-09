@@ -5,6 +5,7 @@ import com.rvn.licham.core.calendar.LunarCalendar
 import com.rvn.licham.core.day.DayCalculator
 import com.rvn.licham.core.day.DayInfo
 import com.rvn.licham.core.day.HoangDao
+import com.rvn.licham.core.day.ProverbNotes
 import com.rvn.licham.core.day.Proverbs
 import com.rvn.licham.core.day.SolarTermNotes
 import com.rvn.licham.core.events.Holiday
@@ -104,8 +105,41 @@ data class SheetLe(
 /** Thẻ hôm trước ngày lễ (EveCard Android): "Mai là Rằm tháng Chạp", ngày, lễ vật cần chuẩn bị. */
 data class SheetEve(val motif: String, val title: String, val line: String, val prepare: String)
 
-/** Một chip đầu tờ lịch. [tone]: 1 Hoàng đạo, -1 Hắc đạo, 0 chip thường (tên tiết, ngày lễ). */
-data class SheetChip(val label: String, val tone: Int)
+/**
+ * Một chip đầu tờ lịch. [tone]: 1 Hoàng đạo, -1 Hắc đạo, 0 chip thường (tên tiết, ngày lễ).
+ * [kind]: 0 chip thường, 1 lễ âm lịch (chip vàng có hình [motif]), 2 lễ dương lịch nghỉ chính thức (tông son), 3 tiết khí (chạm mở phần về tiết).
+ * [holiday]: tên ngày lễ có bài viết (chạm để đọc). [term]: tên enum tiết khí khi [kind] = 3, để chọn biểu tượng.
+ */
+data class SheetChip(
+    val label: String, val tone: Int, val kind: Int = 0, val motif: String? = null, val holiday: String? = null, val term: String? = null,
+) {
+    /** Chip trang trọng (lễ âm lịch, lễ nghỉ chính thức) chiếm trọn một dòng. */
+    val strong: Boolean get() = kind == 1 || kind == 2
+}
+
+/** Họa tiết ở góc tờ lịch: [decor] tên SheetDecor, [solar] nằm ở cột Dương lịch (vẽ đối xứng gương). */
+data class SheetMotif(val decor: String, val solar: Boolean)
+
+/**
+ * Ô ngày Tết thay ô đánh giá (ngày cuối năm, mùng 1–3). [label] "NGÀY TẾT" / "CUỐI NĂM"; [travelLead] phần đậm của dòng xuất hành
+ * (mùng 1–3), [travel] phần còn lại.
+ */
+data class SheetTetDay(val label: String, val title: String, val line: String, val travelLead: String?, val travel: String?)
+
+/** Phần về tiết khí mở dưới câu tục ngữ (chạm chip tiết, hoặc câu của ngày đầu tiết). */
+data class SheetTermNote(
+    /** Ngày đầu tiết: câu trên tờ lịch là câu của tiết, nghĩa câu đứng đầu. */
+    val sayingMeaningFirst: String?,
+    /** "Tiết Đông Chí · 22/12 – 4/1". */
+    val title: String,
+    /** "Giao tiết lúc … (giờ Việt Nam)." chỉ ở ngày đầu tiết. */
+    val moment: String?,
+    val meaning: String,
+    val note: String,
+    /** Ca dao của tiết khi câu trên tờ lịch không phải câu đó. */
+    val saying: String?,
+    val sayingMeaning: String?,
+)
 
 /**
  * Tờ lịch của một ngày, gọn cho app iOS (chỉ chữ và số nguyên, dễ dùng từ Swift). Mọi chữ dựng ở lõi theo đúng quy tắc của Android.
@@ -155,6 +189,21 @@ data class HomeSheet(
     val week: List<WeekCell>,
     val le: SheetLe?,
     val eve: SheetEve?,
+    /** Màu gáy theo dịp: tên SheetDecor (TET, RAM, MUNG1…), null là gáy thường của app. */
+    val decorBind: String?,
+    /** Lễ quốc gia: chỉ son dưới gáy thay chỉ vàng. */
+    val decorNational: Boolean,
+    val motifs: List<SheetMotif>,
+    /** Mức lễ (0 thường, 1 rằm/mùng 1, 2 lễ tết cổ truyền): mức 2 có chỉ vàng dưới gáy khi không có chủ đề dịp. */
+    val leTier: Int,
+    /** Mùng 1–3 Tết: góc khung chỉ son quanh phần ngày. */
+    val isTetDay: Boolean,
+    val tetDay: SheetTetDay?,
+    /** Lời giải nghĩa câu tục ngữ (chạm câu để mở). */
+    val proverbMeaning: String?,
+    val termNote: SheetTermNote?,
+    /** 0 câu không chạm được, 1 chạm mở lời giải nghĩa, 2 chạm mở phần về tiết. */
+    val proverbTap: Int,
 )
 
 object HomeSheets {
@@ -189,6 +238,12 @@ object HomeSheets {
             )
         }
         val ahead = hours.count { it.state >= 0 }
+        val theme = SheetDecors.themeFor(info)
+        val term = SolarTermNotes.termOf(jd)
+        val meaning = if (lead.quoted) ProverbNotes.of(lead.proverb) else null
+        val termText = SolarTermNotes.of(term)
+        val isTermSaying = termText != null && termText.saying == lead.proverb
+        val tetKind = TetDays.of(info)
         val l = info.lunar
         val s = info.solar
         return HomeSheet(
@@ -200,7 +255,21 @@ object HomeSheets {
             lunarMonthLength = if (info.lunarMonthLength == 30) "Tháng đủ" else "Tháng thiếu",
             lunarYearLine = "Năm ${info.canChiYear.label}",
             dayOff = lead.dayOff, tetMode = tetMode,
-            chips = lead.chips.map { (t, hd) -> SheetChip(t, when (hd) { true -> 1; false -> -1; null -> 0 }) },
+            chips = lead.chips.mapIndexed { i, (t, hd) ->
+                val kind = when {
+                    i != 0 -> 0
+                    lead.le != null -> 1
+                    lead.stateHoliday != null -> 2
+                    lead.termChip && lead.chipHoliday == null -> 3
+                    else -> 0
+                }
+                SheetChip(
+                    t, when (hd) { true -> 1; false -> -1; null -> 0 }, kind,
+                    motif = if (kind == 1) lead.le?.motif?.name else null,
+                    holiday = if (i == 0) lead.chipHoliday else null,
+                    term = if (kind == 3) term.name else null,
+                )
+            },
             canChiItems = lead.canChiItems,
             proverb = lead.proverb, proverbQuoted = lead.quoted,
             gradeLabel = grade.label, gradeTitle = grade.dayTitle, gradeSegments = grade.segments, gradeLevel = grade.ordinal,
@@ -235,6 +304,29 @@ object HomeSheets {
                     "Chuẩn bị: ${eve.offer}.",
                 )
             },
+            decorBind = theme?.bind?.name, decorNational = theme?.bind?.national == true,
+            motifs = theme?.motifs.orEmpty().map { SheetMotif(it.decor.name, it.solar) },
+            leTier = lead.le?.tier ?: 0,
+            isTetDay = !l.isLeap && l.month == 1 && l.day <= 3,
+            tetDay = tetKind?.let { k ->
+                val (title, line) = TetDays.text(k)
+                val travel = if (k != TetDay.TAT_NIEN) TetDays.travelLine(info, if (isToday) cur else null) else null
+                SheetTetDay(if (k == TetDay.TAT_NIEN) "CUỐI NĂM" else "NGÀY TẾT", title, line, travel?.first, travel?.second)
+            },
+            proverbMeaning = meaning,
+            termNote = termText?.let { t ->
+                val (a, b) = SolarTermNotes.range(jd)
+                val sa = LunarCalendar.jdToDate(a); val sb = LunarCalendar.jdToDate(b)
+                SheetTermNote(
+                    sayingMeaningFirst = if (isTermSaying && t.sayingMeaning.isNotBlank()) t.sayingMeaning else null,
+                    title = "Tiết ${term.label} · ${sa.day}/${sa.month} – ${sb.day}/${sb.month}",
+                    moment = SolarTermNotes.startMoment(a)?.let { termMomentVn(it) },
+                    meaning = t.meaning, note = t.note,
+                    saying = t.saying.takeIf { it.isNotBlank() && !isTermSaying },
+                    sayingMeaning = t.sayingMeaning.takeIf { it.isNotBlank() && t.saying.isNotBlank() && !isTermSaying },
+                )
+            },
+            proverbTap = when { isTermSaying -> 2; meaning != null -> 1; else -> 0 },
         )
     }
 }

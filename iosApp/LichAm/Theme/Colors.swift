@@ -25,6 +25,17 @@ enum LAColor {
     static let gridRule = dyn(0xE1D6C0, 0x2A2722)
     static let goldEdge = dyn(0x7A5812, 0xF0D49A)
     static let accLine = dyn(0x6A9A78, 0x5F8468)
+    static let line2 = dyn(0xEFE8DA, 0x2E2B25)
+    static let chipBorder = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0x45403A) : .clear })
+    static let nextBorder = dyn(0xA07A26, 0xC9A04A)
+    static let track = dyn(0xD9CDB4, 0x45403A)
+    static let perf = dyn(0xD8CBB1, 0x4A453C)
+    static let stack1 = dyn(0xEDE5D4, 0x26231E)
+    static let stack2 = dyn(0xF4EDDF, 0x2B2822)
+    static let curl1 = dyn(0xE3D6BD, 0x3A362F)
+    static let curl2 = dyn(0xFFFDF8, 0x2B2822)
+    /// Gáy tờ lịch ngày thường (xanh chủ đạo).
+    static let bind = dyn(0x1B6A3E, 0x1E5A38)
 
     static let scoreGood = Color(hex: 0x03C438)
     static let scoreAverage = Color(hex: 0xD2C106)
@@ -62,10 +73,15 @@ struct Tone {
     let accFill: Color
     let accContainer: Color
     let solar: Color
+    /// Gáy tờ lịch và chỉ thếp dưới gáy (tông Tết: son và vàng thếp; thường: xanh, không chỉ).
+    let bind: Color
+    let thread: Color?
 
-    static let normal = Tone(acc: LAColor.acc, accFill: LAColor.accFill, accContainer: LAColor.accContainer, solar: LAColor.solar)
+    static let normal = Tone(acc: LAColor.acc, accFill: LAColor.accFill, accContainer: LAColor.accContainer, solar: LAColor.solar,
+                             bind: LAColor.bind, thread: nil)
     static let tet = Tone(acc: LAColor.dyn(0x8E2A20, 0xF08A7C), accFill: LAColor.dyn(0xA8352A, 0xB5473B),
-                          accContainer: LAColor.dyn(0xF6E3DC, 0x3A2A26), solar: LAColor.dyn(0xA8352A, 0xE8695C))
+                          accContainer: LAColor.dyn(0xF6E3DC, 0x3A2A26), solar: LAColor.dyn(0xA8352A, 0xE8695C),
+                          bind: LAColor.dyn(0xA8352A, 0x8E2E25), thread: LAColor.dyn(0xD9A441, 0xC9963C))
 }
 
 private struct ToneKey: EnvironmentKey { static let defaultValue = Tone.normal }

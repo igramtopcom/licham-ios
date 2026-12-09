@@ -51,3 +51,6 @@ shot home-month-dark dark large 2027-02-06 9 "" open
 shot home-month-large light extra-extra-extra-large 2026-12-09 10 "" open
 shot home-ram light large 2026-12-23 8 le
 shot home-eve light large 2026-12-22 18 eve
+shot home-sheet light large 2026-12-09 10 sheet
+shot home-sheet-tet light large 2027-02-06 9 sheet
+shot home-sheet-dark dark large 2026-12-23 8 sheet
