@@ -115,3 +115,6 @@ xshot holiday-page light large 2026-12-09 10 -qa_tab 1 -qa_event holiday
 xshot vk-list light large 2026-12-09 10 -qa_tab 2 -qa_vk demo -qa_events demo
 xshot vk-list-dark dark large 2026-12-09 10 -qa_tab 2 -qa_vk demo
 xshot vk-cat light large 2026-12-09 10 -qa_tab 2 -qa_vk cat:gia
+xshot prayer-gio light large 2026-12-09 10 -qa_tab 1 -qa_events demo -qa_event open -qa_prayer gio
+xshot prayer-fill light large 2026-12-09 10 -qa_tab 1 -qa_events demo -qa_event open -qa_prayer fill
+xshot prayer-pray dark large 2026-12-09 10 -qa_tab 1 -qa_events demo -qa_event open -qa_prayer pray

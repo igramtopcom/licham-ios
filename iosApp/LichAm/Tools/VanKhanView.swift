@@ -14,6 +14,10 @@ final class VanKhanPrefs: ObservableObject {
         if d.string(forKey: "qa_vk") == "demo" {
             favorites = Array(VanKhanCatalog.shared.all.filter { $0.popular }.prefix(2).map(\.id))
         }
+        // CI chụp màn bài khấn: qa_prayer nạp thông tin mẫu (không lưu).
+        if d.string(forKey: "qa_prayer") != nil {
+            fields = ["ten_nguoi_khan": "Nguyễn Văn An", "dia_chi": "phường Láng, Hà Nội", "ho_gia_dinh": "Nguyễn"]
+        }
     }
 
     func isFavorite(_ id: String) -> Bool { favorites.contains(id) }
@@ -21,6 +25,36 @@ final class VanKhanPrefs: ObservableObject {
     func toggleFavorite(_ id: String) {
         if let i = favorites.firstIndex(of: id) { favorites.remove(at: i) } else { favorites.insert(id, at: 0) }
         d.set(favorites, forKey: "vk.fav")
+    }
+
+    // MARK: ô điền (như VanKhanStore Android: "fields" chung; người mất theo bài "b:…" hoặc theo giỗ "e:…")
+
+    @Published private(set) var fields: [String: String] = UserDefaults.standard.dictionary(forKey: "vk.fields") as? [String: String] ?? [:]
+
+    func person(_ key: String) -> [String: String] { d.dictionary(forKey: "vk.\(key)") as? [String: String] ?? [:] }
+
+    /// Lưu ô chung (bỏ ô về người mất) và người mất theo [personKey].
+    func save(fields new: [String: String], personKey: String, person p: [String: String]) {
+        var f = fields
+        for (k, v) in new where !PrayerFill.shared.PRIVATE_FIELDS.contains(k) {
+            let t = v.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty { f.removeValue(forKey: k) } else { f[k] = t }
+        }
+        fields = f
+        d.set(f, forKey: "vk.fields")
+        var old = person(personKey)
+        for (k, v) in p {
+            let t = v.trimmingCharacters(in: .whitespaces)
+            if t.isEmpty { old.removeValue(forKey: k) } else { old[k] = t }
+        }
+        d.set(old, forKey: "vk.\(personKey)")
+        objectWillChange.send()
+    }
+
+    /// Chọn ngay trong bài (bố mẹ còn hay đã khuất…): lưu chỉ số.
+    func saveChoice(_ key: String, _ index: Int) {
+        fields[key] = String(index)
+        d.set(fields, forKey: "vk.fields")
     }
 
     func opened(_ id: String) {
@@ -82,12 +116,12 @@ struct VanKhanView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(LAColor.bg, for: .navigationBar)
         .tint(LAColor.lunar)
-        .sheet(item: $reading) { r in PrayerSheet(id: r.id, jd: r.jd, tab: 0) }
+        .sheet(item: $reading) { r in PrayerSheet(id: r.id, jd: r.jd, tab: 0, eventId: r.eventId) }
     }
 
-    private func open(_ id: String, jd: Int32) {
+    private func open(_ id: String, jd: Int32, eventId: String? = nil) {
         prefs.opened(id)
-        reading = VkOpen(id: id, jd: jd)
+        reading = VkOpen(id: id, jd: jd, eventId: eventId)
     }
 
     private var searchBox: some View {
@@ -161,7 +195,7 @@ struct VanKhanView: View {
 
     @ViewBuilder private func soonRow(_ i: Int, _ r: VkRow, _ o: VkOccasion) -> some View {
         if i > 0 { Hairline() }
-        VkRowView(title: r.title, sub: r.sub.isEmpty ? nil : r.sub, number: o.ordered ? i + 1 : nil) { open(r.id, jd: o.jd) }
+        VkRowView(title: r.title, sub: r.sub.isEmpty ? nil : r.sub, number: o.ordered ? i + 1 : nil) { open(r.id, jd: o.jd, eventId: r.eventId) }
     }
 
     private func listCard(_ title: String, _ list: [VkEntry]) -> some View {
@@ -255,6 +289,7 @@ struct VanKhanCategoryView: View {
 struct VkOpen: Identifiable {
     let id: String
     let jd: Int32
+    var eventId: String? = nil
 }
 
 struct VkRowView: View {

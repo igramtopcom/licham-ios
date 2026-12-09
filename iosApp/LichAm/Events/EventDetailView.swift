@@ -11,6 +11,7 @@ struct EventDetailView: View {
     @State private var editing = false
     @State private var confirmDelete = false
     @State private var done: Set<Int> = []
+    @State private var prayer: VkOpen?
 
     private var today: Int32 { AppZone.todayJd() }
 
@@ -24,6 +25,14 @@ struct EventDetailView: View {
         .navigationTitle("Chi tiết sự kiện")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(LAColor.bg, for: .navigationBar)
+        .sheet(item: $prayer) { r in PrayerSheet(id: r.id, jd: r.jd, tab: 0, eventId: r.eventId) }
+        .onAppear {
+            // CI chụp màn: qa_prayer mở bài khấn giỗ của sự kiện ("gio", "fill" mở bảng điền, "pray" mở chế độ khấn).
+            if UserDefaults.standard.string(forKey: "qa_prayer") != nil, let e = store.event(id: id), e.type == .gio,
+               let n = e.nextJd(fromJd: today)?.int32Value {
+                prayer = VkOpen(id: VanKhanCatalog.shared.gioPrayerId(e: e, jd: n), jd: n, eventId: e.id)
+            }
+        }
     }
 
     @ViewBuilder private func content(_ e: UserEvent) -> some View {
@@ -141,6 +150,22 @@ struct EventDetailView: View {
 
     @ViewBuilder private func gioCards(_ e: UserEvent, _ n: Int32) -> some View {
         let invite = e.gioInvite(jd: n)
+        Button { prayer = VkOpen(id: VanKhanCatalog.shared.gioPrayerId(e: e, jd: n), jd: n, eventId: e.id) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "book.closed").font(.system(size: 20, weight: .semibold)).foregroundColor(LAColor.lunar)
+                    .frame(width: 44, height: 44).background(Circle().fill(LAColor.gold.opacity(0.16)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Văn khấn ngày giỗ").font(LAType.emphasis).foregroundColor(LAColor.ink)
+                    Text("Tự điền người được giỗ, ngày mất").font(LAType.label).foregroundColor(LAColor.ink2)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(LAColor.ink3)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .card()
+
         VStack(alignment: .leading, spacing: 10) {
             Text("Báo họ hàng").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
             Text("“\(invite)”").font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)

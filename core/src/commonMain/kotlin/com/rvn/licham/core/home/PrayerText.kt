@@ -96,6 +96,30 @@ object PrayerText {
         return Rituals.prayerTitle(p.short) + "\n\n" + plain(prepare(t.text, values(jd), false, dropEmptyOptional = true), values(jd))
     }
 
+    /** Như [blocks] với bộ giá trị đã điền [values] (PrayerFill.values). */
+    fun blocksWith(id: String, tpl: Int, values: Map<String, String>, hideNotes: Boolean): List<PrayerBlock> {
+        val t = all[id]?.templates?.getOrNull(tpl) ?: return emptyList()
+        return parse(prepare(t.text, values, hideNotes, dropEmptyOptional = true)).map { b ->
+            if (b.kind != 3) b else b.copy(lines = b.rawLines.map { ln -> segments(ln, values) })
+        }.map { it.block }
+    }
+
+    /** Như [share] với bộ giá trị đã điền. */
+    fun shareWith(id: String, tpl: Int, values: Map<String, String>): String {
+        val p = all[id] ?: return ""
+        val t = p.templates.getOrNull(tpl) ?: return ""
+        return Rituals.prayerTitle(p.short) + "\n\n" + plain(prepare(t.text, values, false, dropEmptyOptional = true), values)
+    }
+
+    /** Các ô có trong bản [tpl] của bài (theo thứ tự xuất hiện, không lặp). */
+    fun fieldKeys(id: String, tpl: Int): List<String> =
+        all[id]?.templates?.getOrNull(tpl)?.let { t -> FIELD_RX.findAll(t.text).map { it.groupValues[1] }.distinct().toList() }.orEmpty()
+
+    /** Nhóm của bài (để biết bài việc tang). */
+    fun catsOf(id: String): List<String> = Rituals.all.firstOrNull { it.id == id }?.cats.orEmpty()
+
+    fun fieldLabel(key: String): String = FIELD_LABELS[key] ?: key
+
     // ------------------------------------------------------------ quy tắc (như VanKhanModel.kt)
 
     private val FIELD_RX = Regex("""\{([a-z_]+)\}""")
