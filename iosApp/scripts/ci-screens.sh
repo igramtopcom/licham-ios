@@ -106,3 +106,6 @@ xshot events-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 1 -qa_eve
 xshot event-detail light large 2026-12-09 10 -qa_tab 1 -qa_events demo -qa_event open
 xshot event-add light large 2026-12-09 10 -qa_tab 1 -qa_add gio
 xshot holiday-page light large 2026-12-09 10 -qa_tab 1 -qa_event holiday
+xshot vk-list light large 2026-12-09 10 -qa_tab 2 -qa_vk demo -qa_events demo
+xshot vk-list-dark dark large 2026-12-09 10 -qa_tab 2 -qa_vk demo
+xshot vk-cat light large 2026-12-09 10 -qa_tab 2 -qa_vk cat:gia

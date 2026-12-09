@@ -15,7 +15,8 @@ struct UtilitiesView: View {
                         .padding(.horizontal, 4).padding(.top, 8)
                         .accessibilityAddTraits(.isHeader)
                     pickCard
-                    Text("Thờ cúng, la bàn, tử vi và các công cụ khác đang được làm cho iPhone.")
+                    worshipCard
+                    Text("La bàn, tử vi và các công cụ khác đang được làm cho iPhone.")
                         .font(LAType.label).foregroundColor(LAColor.ink3).padding(.horizontal, 4)
                 }
                 .padding(.horizontal, 16).padding(.bottom, 24)
@@ -23,15 +24,53 @@ struct UtilitiesView: View {
             .background(LAColor.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { code in
-                PickDaysView(purpose: Purpose.companion.ofCode(code: code))
+                if code == "vk" { VanKhanView() }
+                else if code.hasPrefix("vk:") { VanKhanCategoryView(key: String(code.dropFirst(3))) }
+                else { PickDaysView(purpose: Purpose.companion.ofCode(code: code)) }
             }
         }
     }
 
-    /// CI: qa_pick mở thẳng một việc (mã Purpose).
+    /// CI: qa_pick mở thẳng một việc (mã Purpose); qa_vk mở Văn khấn ("list", "demo") hoặc một nhóm ("cat:gia").
     private static func qaPath() -> [String] {
         if let c = UserDefaults.standard.string(forKey: "qa_pick"), !c.isEmpty { return [c] }
+        if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
+            return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
+        }
         return []
+    }
+
+    /// Thờ cúng: Văn khấn (đủ bài, tìm, lễ sắp tới). Tông nâu đồng của thờ cúng.
+    private var worshipCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "flame").font(.system(size: 20, weight: .semibold)).foregroundColor(LAColor.lunar)
+                    .frame(width: 40, height: 40).background(Circle().fill(LAColor.gold.opacity(0.18)))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Thờ cúng").font(LAType.title).foregroundColor(LAColor.ink)
+                    Text("Bài khấn, lễ vật, cách cúng theo dịp").font(LAType.label).foregroundColor(LAColor.ink3)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            NavigationLink(value: "vk") {
+                HStack(spacing: 12) {
+                    Image(systemName: "book.closed").font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.lunar)
+                        .frame(width: 34, height: 34).background(Circle().fill(LAColor.lunar.opacity(0.13)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Văn khấn").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                        Text("\(VanKhanCatalog.shared.all.count) bài: giỗ, Rằm, Mùng 1, Tết, nhập trạch…").font(LAType.label).foregroundColor(LAColor.ink3)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.lunar)
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LAColor.paper2))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LAColor.paper))
     }
 
     private var pickCard: some View {

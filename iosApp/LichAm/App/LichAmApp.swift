@@ -9,6 +9,7 @@ struct LichAmApp: App {
            let json = try? String(contentsOf: url, encoding: .utf8) {
             Rituals.shared.install(json: json)
             PrayerText.shared.install(json: json)
+            VanKhanCatalog.shared.install(json: json)
         }
     }
 

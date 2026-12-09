@@ -74,11 +74,11 @@ final class EventStore: ObservableObject {
     private static func demo() -> [UserEvent] {
         let t = EventText.shared
         return [
-            t.newEvent(id: "demo1", type: .gio, title: "Giỗ ông nội", lunar: true, year: 2009, month: 11, day: 20, leap: false,
+            t.makeEvent(id: "demo1", type: .gio, title: "Giỗ ông nội", lunar: true, year: 2009, month: 11, day: 20, leap: false,
                        rep: .yearly, reminders: ki([1, 7]), remindAt: 7 * 60, timeAt: -1, note: "", eve: true),
-            t.newEvent(id: "demo2", type: .sinhNhat, title: "Sinh nhật mẹ", lunar: false, year: 1962, month: 12, day: 28, leap: false,
+            t.makeEvent(id: "demo2", type: .sinhNhat, title: "Sinh nhật mẹ", lunar: false, year: 1962, month: 12, day: 28, leap: false,
                        rep: .yearly, reminders: ki([0]), remindAt: 7 * 60, timeAt: -1, note: "", eve: false),
-            t.newEvent(id: "demo3", type: .kyNiem, title: "Kỷ niệm ngày cưới", lunar: false, year: 2018, month: 1, day: 6, leap: false,
+            t.makeEvent(id: "demo3", type: .kyNiem, title: "Kỷ niệm ngày cưới", lunar: false, year: 2018, month: 1, day: 6, leap: false,
                        rep: .yearly, reminders: ki([1]), remindAt: 7 * 60, timeAt: -1, note: "", eve: false),
         ]
     }

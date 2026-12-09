@@ -267,7 +267,7 @@ struct EventEditSheet: View {
     }
 
     private var draft: UserEvent {
-        EventText.shared.newEvent(
+        EventText.shared.makeEvent(
             id: initial?.id ?? "e\(Int(Date().timeIntervalSince1970 * 1000))", type: type, title: title.isEmpty ? type.label : title,
             lunar: lunar, year: Int32(rep == .once && year == 0 ? nowYear : year), month: Int32(month), day: Int32(day), leap: leap,
             rep: rep.kotlin, reminders: ki(reminders.sorted()), remindAt: Int32(minutes(remindAt)),

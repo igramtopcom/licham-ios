@@ -476,7 +476,7 @@ object EventText {
     fun offsetChoice(d: Int): String = REMINDER_OFFSETS.firstOrNull { it.first == d }?.second ?: offsetLabel(d)
 
     /** Sự kiện mới, id ngẫu nhiên theo thời điểm (app gửi vào). */
-    fun newEvent(
+    fun makeEvent(
         id: String, type: EventType, title: String, lunar: Boolean, year: Int, month: Int, day: Int, leap: Boolean, rep: Repeat,
         reminders: List<Int>, remindAt: Int, timeAt: Int, note: String, eve: Boolean,
     ): UserEvent = UserEvent(

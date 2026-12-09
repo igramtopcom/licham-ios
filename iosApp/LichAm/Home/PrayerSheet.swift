@@ -13,6 +13,7 @@ struct PrayerSheet: View {
     @AppStorage("vk.size") private var size: Double = 17
     @State private var variant = 0
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var prefs = VanKhanPrefs.shared
 
     var body: some View {
         NavigationStack {
@@ -25,6 +26,10 @@ struct PrayerSheet: View {
                             Button("Đóng") { dismiss() }.font(LAType.secondaryStrong).tint(LAColor.lunar)
                         }
                         ToolbarItemGroup(placement: .topBarTrailing) {
+                            Button { prefs.toggleFavorite(id) } label: {
+                                Image(systemName: prefs.isFavorite(id) ? "pin.fill" : "pin")
+                            }
+                            .accessibilityLabel(prefs.isFavorite(id) ? "Bỏ ghim khỏi Bài nhà tôi" : "Ghim vào Bài nhà tôi")
                             Menu {
                                 Button { size = max(15, size - 2) } label: { Label("Chữ nhỏ hơn", systemImage: "textformat.size.smaller") }
                                 Button { size = min(29, size + 2) } label: { Label("Chữ to hơn", systemImage: "textformat.size.larger") }
