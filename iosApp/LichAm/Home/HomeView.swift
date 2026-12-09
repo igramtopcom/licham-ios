@@ -94,6 +94,7 @@ struct HomeView: View {
             // Hẹn lại nhắc ngày lễ (cửa sổ 60 ngày trượt theo ngày), cập nhật quyền thông báo.
             HolidayReminderStore.shared.refreshAuth()
             HolidayReminderStore.shared.sync()
+            EventStore.shared.sync()
         }
     }
 }

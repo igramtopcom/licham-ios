@@ -1,0 +1,88 @@
+import SwiftUI
+import UserNotifications
+import LichAmCore
+
+/// Sự kiện của bạn (EventsViewModel Android): lưu JSON cùng khóa với Android trong UserDefaults "events.items", hẹn thông báo
+/// "ev:…" cho 60 ngày tới. Thông báo ngày lễ ("sys:…") do HolidayReminderStore lo; hai bên không xóa của nhau.
+final class EventStore: ObservableObject {
+    static let shared = EventStore()
+    private let d = UserDefaults.standard
+    private let key = "events.items"
+
+    @Published private(set) var events: [UserEvent] = []
+
+    private init() {
+        events = UserEventsJson.shared.read(raw: d.string(forKey: key), today: AppZone.todayJd())
+        // CI chụp màn: qa_events = "demo" nạp vài sự kiện mẫu (không lưu).
+        if d.string(forKey: "qa_events") == "demo" { events = Self.demo() }
+    }
+
+    func event(id: String) -> UserEvent? { events.first { $0.id == id } }
+
+    func save(_ e: UserEvent) {
+        if let i = events.firstIndex(where: { $0.id == e.id }) { events[i] = e } else { events.append(e) }
+        persist()
+        if !e.reminders.isEmpty { askPermission() } else { sync() }
+    }
+
+    func delete(id: String) {
+        events.removeAll { $0.id == id }
+        persist()
+        sync()
+    }
+
+    /// Bật / tắt chuông: tắt thì bỏ mọi mốc; bật lại thì dùng mốc mặc định của loại sự kiện.
+    func toggleReminder(id: String) {
+        guard let e = event(id: id) else { return }
+        save(EventText.shared.toggled(e: e))
+    }
+
+    private func persist() {
+        if d.string(forKey: "qa_events") == "demo" { return }
+        d.set(UserEventsJson.shared.write(events: events), forKey: key)
+    }
+
+    func askPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+            DispatchQueue.main.async { self.sync() }
+        }
+    }
+
+    /// Hẹn lại thông báo sự kiện: bỏ lịch "ev:" cũ, đặt theo kế hoạch của lõi (bỏ mốc đã qua giờ).
+    func sync() {
+        let c = UNUserNotificationCenter.current()
+        let plans = EventReminders.shared.planOf(events: events, todayJd: AppZone.todayJd(), windowDays: EventReminders.shared.WINDOW_DAYS)
+        c.getPendingNotificationRequests { pending in
+            c.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("ev:") })
+            let now = Date()
+            // iOS giữ tối đa 64 thông báo chờ: chia đôi với ngày lễ, lấy 40 mốc gần nhất.
+            for p in plans.prefix(40) {
+                let s = LunarCalendar.shared.jdToDate(jd: p.notifyJd)
+                var dc = DateComponents()
+                dc.year = Int(s.year); dc.month = Int(s.month); dc.day = Int(s.day)
+                dc.hour = Int(p.minutes) / 60; dc.minute = Int(p.minutes) % 60
+                guard let when = Calendar.current.date(from: dc), when > now else { continue }
+                let content = UNMutableNotificationContent()
+                content.title = p.title
+                content.body = p.text
+                content.sound = .default
+                c.add(UNNotificationRequest(identifier: p.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: dc, repeats: false)))
+            }
+        }
+    }
+
+    private static func demo() -> [UserEvent] {
+        let t = EventText.shared
+        return [
+            t.newEvent(id: "demo1", type: .gio, title: "Giỗ ông nội", lunar: true, year: 2009, month: 11, day: 20, leap: false,
+                       rep: .yearly, reminders: ki([1, 7]), remindAt: 7 * 60, timeAt: -1, note: "", eve: true),
+            t.newEvent(id: "demo2", type: .sinhNhat, title: "Sinh nhật mẹ", lunar: false, year: 1962, month: 12, day: 28, leap: false,
+                       rep: .yearly, reminders: ki([0]), remindAt: 7 * 60, timeAt: -1, note: "", eve: false),
+            t.newEvent(id: "demo3", type: .kyNiem, title: "Kỷ niệm ngày cưới", lunar: false, year: 2018, month: 1, day: 6, leap: false,
+                       rep: .yearly, reminders: ki([1]), remindAt: 7 * 60, timeAt: -1, note: "", eve: false),
+        ]
+    }
+}
+
+/// Mảng số Swift sang danh sách Int của Kotlin.
+func ki(_ xs: [Int]) -> [KotlinInt] { xs.map { KotlinInt(int: Int32($0)) } }

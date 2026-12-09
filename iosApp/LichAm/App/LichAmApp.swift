@@ -34,7 +34,7 @@ struct MainTabView: View {
         // Bốn màn sống cùng lúc (giữ vị trí cuộn, ngày đang xem), chỉ màn đang chọn hiện và nhận chạm.
         ZStack {
             page(0) { HomeView() }
-            page(1) { ComingSoonView(title: "Sự kiện") }
+            page(1) { EventsView() }
             page(2) { UtilitiesView() }
             page(3) { ComingSoonView(title: "Cá nhân") }
         }

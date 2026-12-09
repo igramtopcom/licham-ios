@@ -99,3 +99,10 @@ xshot pick-house-full light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_
 xshot pick-travel-dark dark large 2026-12-09 10 -qa_tab 2 -qa_pick XUAT_HANH -qa_birth 1990
 xshot pick-travel-week light large 2026-12-09 10 -qa_tab 2 -qa_pick XUAT_HANH -qa_birth 1990 -qa_span 7 -qa_pick_scroll list
 xshot pick-noage-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG
+xshot events-empty light large 2026-12-09 10 -qa_tab 1
+xshot events-demo light large 2026-12-09 10 -qa_tab 1 -qa_events demo
+xshot events-dark dark large 2026-12-09 10 -qa_tab 1 -qa_events demo
+xshot events-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 1 -qa_events demo
+xshot event-detail light large 2026-12-09 10 -qa_tab 1 -qa_events demo -qa_event open
+xshot event-add light large 2026-12-09 10 -qa_tab 1 -qa_add gio
+xshot holiday-page light large 2026-12-09 10 -qa_tab 1 -qa_event holiday

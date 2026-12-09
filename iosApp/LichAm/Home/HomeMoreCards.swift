@@ -26,12 +26,20 @@ final class HolidayReminderStore: ObservableObject {
         HolidayReminders.shared.isOnOf(on: on, off: off, ram: ram, mungMot: mungMot, row: row)
     }
 
+    func isOn(key: String, title: String, byDefault: Bool) -> Bool {
+        HolidayReminders.shared.isOnKey(on: on, off: off, ram: ram, mungMot: mungMot, key: key, title: title, byDefault: byDefault)
+    }
+
     /// Bật / tắt chuông một ngày lễ; trả về trạng thái mới.
     @discardableResult
-    func toggle(_ row: UpcomingRow) -> Bool {
-        let was = isOn(row)
-        if was { on.removeAll { $0 == row.key }; if !off.contains(row.key) { off.append(row.key) } }
-        else { off.removeAll { $0 == row.key }; if !on.contains(row.key) { on.append(row.key) } }
+    func toggle(_ row: UpcomingRow) -> Bool { toggle(key: row.key, title: row.title, byDefault: row.remindByDefault) }
+
+    /// Bật / tắt chuông theo khóa "jd:tên" (tab Sự kiện); trả về trạng thái mới.
+    @discardableResult
+    func toggle(key: String, title: String, byDefault: Bool) -> Bool {
+        let was = isOn(key: key, title: title, byDefault: byDefault)
+        if was { on.removeAll { $0 == key }; if !off.contains(key) { off.append(key) } }
+        else { off.removeAll { $0 == key }; if !on.contains(key) { on.append(key) } }
         d.set(on, forKey: "rem.on"); d.set(off, forKey: "rem.off")
         if !was { askPermission() } else { sync() }
         return !was
@@ -161,7 +169,7 @@ struct UpcomingCardView: View {
 }
 
 /// Cành đào nhỏ thay chuông ở dòng Tết.
-private struct PeachSprig: View {
+struct PeachSprig: View {
     var body: some View {
         Canvas { ctx, size in
             let w = size.width

@@ -113,6 +113,10 @@ object HolidayReminders {
     fun planOf(todayJd: Int, on: List<String>, off: List<String>, ram: Boolean, mungMot: Boolean, at: Int): List<ReminderPlan> =
         plan(todayJd, on.toSet(), off.toSet(), ram, mungMot, at)
 
+    /** Như [isOnOf] cho một dòng bất kỳ (tab Sự kiện iOS): khóa, tên, mặc định có nhắc. */
+    fun isOnKey(on: List<String>, off: List<String>, ram: Boolean, mungMot: Boolean, key: String, title: String, byDefault: Boolean): Boolean =
+        isOn(on.toSet(), off.toSet(), ram, mungMot, key, title, byDefault)
+
     fun isOnOf(on: List<String>, off: List<String>, ram: Boolean, mungMot: Boolean, row: UpcomingRow): Boolean =
         isOn(on.toSet(), off.toSet(), ram, mungMot, row.key, row.title, row.remindByDefault)
 }
