@@ -26,11 +26,11 @@ xcrun simctl boot "$DEV" || true
 xcrun simctl bootstatus "$DEV" -b
 xcrun simctl install "$DEV" "$APP"
 
-shot() { # tên, giao diện (light/dark), cỡ chữ, ngày, giờ, [cuộn tới], [lịch tháng: open]
+shot() { # tên, giao diện (light/dark), cỡ chữ, ngày, giờ, [cuộn tới], [lịch tháng: open], [bài khấn: list/read/offer]
   xcrun simctl ui "$DEV" appearance "$2"
   xcrun simctl ui "$DEV" content_size "$3"
   xcrun simctl terminate "$DEV" com.rvn.licham >/dev/null 2>&1 || true
-  xcrun simctl launch "$DEV" com.rvn.licham -qa_date "$4" -qa_hour "$5" -qa_scroll "${6:-}" -qa_month "${7:-}" >/dev/null
+  xcrun simctl launch "$DEV" com.rvn.licham -qa_date "$4" -qa_hour "$5" -qa_scroll "${6:-}" -qa_month "${7:-}" -qa_prayer "${8:-}" >/dev/null
   sleep 6
   xcrun simctl io "$DEV" screenshot "build/$1.png" >/dev/null
   sips -s format jpeg -s formatOptions 55 -Z 1000 "build/$1.png" --out "build/$1.jpg" >/dev/null
@@ -39,6 +39,8 @@ shot() { # tên, giao diện (light/dark), cỡ chữ, ngày, giờ, [cuộn t�
   echo "===END==="
 }
 
+# Lần mở đầu sau khi cài chậm (nạp font, khởi tạo core): mở trước một lần để ảnh đầu không trắng.
+xcrun simctl launch "$DEV" com.rvn.licham >/dev/null; sleep 12
 shot home-light light large 2026-12-09 10
 shot home-dark dark large 2026-12-09 10
 shot home-large light extra-extra-extra-large 2026-12-09 10
@@ -54,3 +56,15 @@ shot home-eve light large 2026-12-22 18 eve
 shot home-sheet light large 2026-12-09 10 sheet
 shot home-sheet-tet light large 2027-02-06 9 sheet
 shot home-sheet-dark dark large 2026-12-23 8 sheet
+shot home-greet light large 2026-11-20 10 greet
+shot home-greet-tet light large 2027-02-06 9 greet
+shot home-xuat light large 2027-02-06 9 xuat
+shot home-xuat-dark dark large 2027-02-06 9 xuat
+shot home-le-list light large 2026-12-23 8 le "" list
+shot prayer-read light large 2026-12-23 8 le "" read
+shot prayer-offer light large 2026-12-23 8 le "" offer
+shot prayer-read-dark dark large 2026-12-23 8 le "" read
+shot home-upcoming light large 2026-12-09 10 upcoming
+shot home-chart light large 2026-12-09 10 chart
+shot home-chart-dark dark large 2026-12-09 10 chart
+shot home-chart-large light extra-extra-extra-large 2026-12-09 10 chart

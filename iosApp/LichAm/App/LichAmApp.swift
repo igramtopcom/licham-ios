@@ -8,6 +8,7 @@ struct LichAmApp: App {
         if let url = Bundle.main.url(forResource: "vankhan", withExtension: "json"),
            let json = try? String(contentsOf: url, encoding: .utf8) {
             Rituals.shared.install(json: json)
+            PrayerText.shared.install(json: json)
         }
     }
 
@@ -16,16 +17,77 @@ struct LichAmApp: App {
     }
 }
 
-/// Bốn tab như Android (MainScaffold): Lịch, Sự kiện, Tiện ích, Cá nhân.
+/// Bốn tab như Android (MainScaffold): Lịch, Sự kiện, Tiện ích, Cá nhân. Thanh tab tự vẽ: nền giấy, kẻ mảnh phía trên,
+/// viên xanh nhạt sau icon đang chọn (như thanh điều hướng Material 3 của Android); các tab giữ trạng thái khi đổi qua lại.
 struct MainTabView: View {
+    @State private var tab = 0
+    @State private var tet = MainTabView.tetNow()
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Dịp Tết (theo hôm nay): thanh tab theo tông son như Android.
+    static func tetNow() -> Bool { HomeSheets.shared.of(jd: AppZone.todayJd(), todayJd: AppZone.todayJd(), hour: AppZone.hour()).tetMode }
+
     var body: some View {
-        TabView {
-            HomeView().tabItem { Label("Lịch", systemImage: "calendar") }
-            ComingSoonView(title: "Sự kiện").tabItem { Label("Sự kiện", systemImage: "bell") }
-            ComingSoonView(title: "Tiện ích").tabItem { Label("Tiện ích", systemImage: "square.grid.2x2") }
-            ComingSoonView(title: "Cá nhân").tabItem { Label("Cá nhân", systemImage: "person") }
+        // Bốn màn sống cùng lúc (giữ vị trí cuộn, ngày đang xem), chỉ màn đang chọn hiện và nhận chạm.
+        ZStack {
+            page(0) { HomeView() }
+            page(1) { ComingSoonView(title: "Sự kiện") }
+            page(2) { ComingSoonView(title: "Tiện ích") }
+            page(3) { ComingSoonView(title: "Cá nhân") }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { LATabBar(tab: $tab).environment(\.tone, tet ? .tet : .normal) }
         .tint(LAColor.acc)
+        .onChange(of: scenePhase) { if $0 == .active { tet = MainTabView.tetNow() } }
+    }
+
+    private func page<V: View>(_ i: Int, @ViewBuilder _ v: () -> V) -> some View {
+        v().opacity(tab == i ? 1 : 0).allowsHitTesting(tab == i).accessibilityHidden(tab != i)
+    }
+}
+
+struct LATabBar: View {
+    @Binding var tab: Int
+    @Environment(\.dynamicTypeSize) private var dts
+    @Environment(\.tone) private var tone
+    private let items: [(String, String, String)] = [
+        ("Lịch", "calendar", "calendar"),
+        ("Sự kiện", "bell", "bell.fill"),
+        ("Tiện ích", "square.grid.2x2", "square.grid.2x2.fill"),
+        ("Cá nhân", "person", "person.fill"),
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(LAColor.line).frame(height: 1)
+            HStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.offset) { i, it in
+                    let on = tab == i
+                    Button {
+                        if tab != i { UISelectionFeedbackGenerator().selectionChanged() }
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = i }
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: on ? it.2 : it.1)
+                                .font(.system(size: 20, weight: on ? .semibold : .regular))
+                                .foregroundColor(on ? tone.acc : LAColor.ink2)
+                                .frame(width: 64, height: 32)
+                                .background(Capsule().fill(on ? tone.accContainer : .clear))
+                            Text(it.0).font(on ? LAType.labelStrong : LAType.label)
+                                .foregroundColor(on ? tone.acc : LAColor.ink2)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 64)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(it.0)
+                    .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+                }
+            }
+            .padding(.top, 8).padding(.bottom, 4)
+        }
+        .background(LAColor.paper.ignoresSafeArea(edges: .bottom))
     }
 }
 

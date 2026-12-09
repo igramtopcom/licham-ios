@@ -295,7 +295,8 @@ struct SheetFace: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.plain)
-            .disabled(tap == 0)
+            // Không dùng .disabled: iOS làm mờ chữ của nút tắt, câu tục ngữ sẽ nhạt hơn Android.
+            .allowsHitTesting(tap != 0)
             .accessibilityHint(tap == 0 ? "" : (open ? "Thu lời giải nghĩa" : "Xem nghĩa câu này"))
             if note == 1, let m = sheet.proverbMeaning {
                 NotePanel { Text(m).font(LAType.secondary).foregroundColor(LAColor.ink2) }

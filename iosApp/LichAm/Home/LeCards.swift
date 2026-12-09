@@ -8,7 +8,7 @@ let leEdge = LAColor.dyn(0xA07A26, 0xC9A04A)
 func leSymbol(_ motif: String) -> String {
     switch motif {
     case "MOON_FULL": return "moonphase.full.moon"
-    case "MOON_NEW": return "moonphase.new.moon"
+    case "MOON_NEW": return "moon"
     case "LANTERN": return "lamp.ceiling"
     case "LOTUS": return "leaf"
     case "CARP": return "fish"
@@ -39,9 +39,13 @@ struct LeBadge: View {
 /// Màn Văn khấn chưa có trên iPhone nên chưa có nút "Đọc văn khấn", "Lễ vật": chỉ liệt kê bài, không để nút giả.
 struct LeCardView: View {
     let le: SheetLe
+    let jd: Int32
+    @State private var open = false
+    @State private var reading: PrayerOpen?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 20)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let many = le.prayers.count > 1
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 LeBadge(motif: le.motif)
@@ -57,20 +61,56 @@ struct LeCardView: View {
                     Text(hours).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(le.prayers.enumerated()), id: \.offset) { i, p in
-                    HStack(spacing: 12) {
-                        Text("\(i + 1)").font(LAType.labelStrong).foregroundColor(LAColor.lunar)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(LAColor.gold.opacity(0.2)))
-                            .overlay(Circle().strokeBorder(LAColor.gold.opacity(0.5), lineWidth: 1))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(p.title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
-                            if let n = p.note { Text(n).font(LAType.label).foregroundColor(LAColor.ink2) }
+            if let first = le.prayers.first {
+                HStack(spacing: 8) {
+                    Button {
+                        if many { withAnimation(.easeInOut(duration: 0.2)) { open.toggle() } } else { reading = PrayerOpen(id: first.id, tab: 0) }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "flame").font(.system(size: 17, weight: .semibold))
+                            Text("Đọc văn khấn" + (many ? " · \(le.prayers.count) bài" : "")).font(LAType.bodyStrong).lineLimit(1).minimumScaleFactor(0.8)
+                            if many { Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .bold)) }
                         }
+                        .foregroundColor(LeInk.on)
+                        .padding(.horizontal, 14)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(Capsule().fill(LeInk.button))
                     }
-                    .accessibilityElement(children: .combine)
+                    .buttonStyle(.plain)
+                    .accessibilityHint(many ? (open ? "Thu gọn danh sách bài khấn" : "Chọn bài khấn") : "Đọc \(first.title)")
+                    Button { reading = PrayerOpen(id: first.id, tab: 1) } label: {
+                        Text("Lễ vật").font(LAType.bodyStrong).foregroundColor(LAColor.lunar)
+                            .padding(.horizontal, 16).frame(minHeight: 52)
+                            .overlay(Capsule().strokeBorder(LAColor.lunar.opacity(0.55), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
                 }
+            }
+            if many && open {
+                VStack(spacing: 0) {
+                    ForEach(Array(le.prayers.enumerated()), id: \.offset) { i, p in
+                        Button { reading = PrayerOpen(id: p.id, tab: 0) } label: {
+                            HStack(spacing: 12) {
+                                Text("\(i + 1)").font(LAType.labelStrong).foregroundColor(LAColor.lunar)
+                                    .frame(width: 28, height: 28)
+                                    .background(Circle().fill(LAColor.gold.opacity(0.2)))
+                                    .overlay(Circle().strokeBorder(LAColor.gold.opacity(0.5), lineWidth: 1))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(p.title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                                    if let n = p.note { Text(n).font(LAType.label).foregroundColor(LAColor.ink2) }
+                                }
+                                Spacer(minLength: 4)
+                                Text("Đọc").font(LAType.secondaryStrong).foregroundColor(LAColor.lunar)
+                                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.lunar)
+                            }
+                            .padding(.vertical, 6).frame(minHeight: 56)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Đọc \(p.title)")
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if let note = le.note {
                 Text(note).font(LAType.label).foregroundColor(LAColor.ink2)
@@ -84,7 +124,30 @@ struct LeCardView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(shape.fill(LAColor.paper))
         .overlay(shape.strokeBorder(LAColor.gold.opacity(0.55), lineWidth: 1))
+        .sheet(item: $reading) { r in PrayerSheet(id: r.id, jd: jd, tab: r.tab) }
+        .onAppear {
+            // Chỉ cho ảnh chụp kiểm thử (CI): -qa_prayer list (sổ danh sách bài), read (mở bài đầu), offer (mở lễ vật).
+            guard let q = UserDefaults.standard.string(forKey: "qa_prayer"), let first = le.prayers.first else { return }
+            switch q {
+            case "list": open = true
+            case "read": reading = PrayerOpen(id: first.id, tab: 0)
+            case "offer": reading = PrayerOpen(id: first.id, tab: 1)
+            default: break
+            }
+        }
     }
+}
+
+/// Bài đang mở từ thẻ cúng: [tab] 0 bài khấn, 1 lễ vật.
+struct PrayerOpen: Identifiable {
+    let id: String
+    let tab: Int
+}
+
+/// Màu nút đặc của thẻ cúng (leButton / leOnInk Android): nâu đồng đậm, chữ trắng; bản tối nâu đồng trầm, chữ kem.
+enum LeInk {
+    static let button = LAColor.dyn(0x945700, 0x6B5222)
+    static let on = LAColor.dyn(0xFFFFFF, 0xF3E3BC)
 }
 
 /// Thẻ hôm trước ngày lễ (EveCard Android): nhiều nhà cúng từ tối hôm trước, nhắc lễ vật cần chuẩn bị.

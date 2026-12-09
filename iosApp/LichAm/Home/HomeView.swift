@@ -43,10 +43,20 @@ struct HomeView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                if let le = s.le { LeCardView(le: le).id("le") }
+                if s.isToday, let g = HomeExtras.shared.greeting(jd: jd) { HolidayGreetingCardView(g: g).id("greet") }
+                if let le = s.le { LeCardView(le: le, jd: jd).id("le") }
                 if let eve = s.eve { EveCardView(eve: eve).id("eve") }
+                if let x = HomeExtras.shared.xuatHanhOf(jd: jd, todayJd: todayJd, hour: AppZone.hour()) { XuatHanhCardView(x: x).id("xuat") }
                 HoursCard(sheet: s)
                 NenKyCard(sheet: s).id("nenky")
+                UpcomingCardView(rows: HomeCache.upcoming(todayJd), fromToday: !s.isToday).id("upcoming")
+                if !s.tetMode {
+                    ChartCardView(chart: HomeCache.chart(todayJd)) { d in
+                        jd = d
+                        withAnimation { proxy.scrollTo("sheet", anchor: .top) }
+                    }
+                    .id("chart")
+                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
@@ -75,6 +85,9 @@ struct HomeView: View {
             guard phase == .active else { return }
             let t = AppZone.todayJd()
             if t != todayJd { if jd == todayJd { jd = t }; todayJd = t }
+            // Hẹn lại nhắc ngày lễ (cửa sổ 60 ngày trượt theo ngày), cập nhật quyền thông báo.
+            HolidayReminderStore.shared.refreshAuth()
+            HolidayReminderStore.shared.sync()
         }
     }
 }
@@ -366,11 +379,40 @@ struct NenKyCard: View {
     }
 }
 
-private extension View {
-    func card() -> some View {
-        padding(16)
+extension View {
+    /// Thẻ phụ (SectionCard Android): nền giấy, bo 16, không viền; bản sáng có bóng nâu rất nhẹ, bản tối không bóng.
+    func card() -> some View { modifier(CardStyle()) }
+}
+
+private struct CardStyle: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        content
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16).fill(LAColor.paper))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(LAColor.line, lineWidth: 1))
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LAColor.paper)
+                    .shadow(color: scheme == .dark ? .clear : Color(hex: 0x4A3414).opacity(0.08), radius: 1.5, y: 1)
+            )
+    }
+}
+
+/// Thẻ chỉ phụ thuộc hôm nay (Sắp tới, Ngày tốt 2 tuần tới): tính một lần mỗi ngày, không tính lại mỗi lần đổi ngày xem.
+enum HomeCache {
+    private static var upcomingCache: (Int32, [UpcomingRow])?
+    private static var chartCache: (Int32, ChartView)?
+
+    static func upcoming(_ today: Int32) -> [UpcomingRow] {
+        if let c = upcomingCache, c.0 == today { return c.1 }
+        let v = HomeExtras.shared.upcoming(todayJd: today)
+        upcomingCache = (today, v)
+        return v
+    }
+
+    static func chart(_ today: Int32) -> ChartView {
+        if let c = chartCache, c.0 == today { return c.1 }
+        let v = HomeChart.shared.ofYear(todayJd: today, birthYear: 0)
+        chartCache = (today, v)
+        return v
     }
 }

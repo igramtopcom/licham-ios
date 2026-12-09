@@ -71,9 +71,10 @@ enum SheetMotifs {
             ctx.fill(Path(ellipseIn: moon), with: .color(gold.opacity(0.16)))
             ctx.stroke(Path(ellipseIn: moon), with: .color(gold.opacity(0.55)), lineWidth: 0.9 * u)
         } else {
-            var crescent = Path(ellipseIn: moon)
-            crescent.addEllipse(in: moon.offsetBy(dx: 4.5 * u, dy: -2.5 * u))
-            ctx.fill(crescent, with: .color(gold.opacity(0.58)), style: FillStyle(eoFill: true))
+            // Trăng khuyết: hình tròn trừ đi hình tròn lệch lên phải (vẽ trong bản sao có vùng cắt ngược).
+            var c2 = ctx
+            c2.clip(to: Path(ellipseIn: moon.offsetBy(dx: 4.5 * u, dy: -2.5 * u)), options: .inverse)
+            c2.fill(Path(ellipseIn: moon), with: .color(gold.opacity(0.58)))
         }
         var twig = Path()
         twig.move(to: k.p(110, 30))
