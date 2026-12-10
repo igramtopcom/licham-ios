@@ -26,7 +26,6 @@ xcrun simctl boot "$DEV" || true
 xcrun simctl bootstatus "$DEV" -b
 xcrun simctl install "$DEV" "$APP"
 
-ONLY="${ONLY:-ls-*}"   # TẠM: dò lỗi Lá số, bỏ dòng này sau
 shot() { # tên, giao diện (light/dark), cỡ chữ, ngày, giờ, [cuộn tới], [lịch tháng: open], [bài khấn: list/read/offer], [chi tiết: open], [chi tiết cuộn tới]
   if [ -n "${ONLY:-}" ] && [[ "$1" != $ONLY ]]; then return 0; fi
   xcrun simctl ui "$DEV" appearance "$2"
