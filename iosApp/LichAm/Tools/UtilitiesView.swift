@@ -23,7 +23,7 @@ struct UtilitiesView: View {
     @Environment(\.dynamicTypeSize) private var dts
 
     private var today: Int32 { AppZone.todayJd() }
-    private static let barH: CGFloat = 62
+    static let barH: CGFloat = 62
     private static let sections: [(String, HubTone?)] = [("Hôm nay", nil)] + HubTone.allCases.map { ($0.short, $0) }
 
     var body: some View {
