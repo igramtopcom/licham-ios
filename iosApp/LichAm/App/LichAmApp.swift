@@ -20,8 +20,15 @@ struct LichAmApp: App {
 
 /// Bốn tab như Android (MainScaffold): Lịch, Sự kiện, Tiện ích, Cá nhân. Thanh tab tự vẽ: nền giấy, kẻ mảnh phía trên,
 /// viên xanh nhạt sau icon đang chọn (như thanh điều hướng Material 3 của Android); các tab giữ trạng thái khi đổi qua lại.
+/// Màn cần cả đáy màn hình (La bàn có thanh Khóa hướng riêng) bật [hidden] khi hiện, tắt khi rời: thanh tab tự vẽ ẩn theo.
+final class TabBarState: ObservableObject {
+    static let shared = TabBarState()
+    @Published var hidden = false
+}
+
 struct MainTabView: View {
     @State private var tab = MainTabView.qaTab()
+    @ObservedObject private var bar = TabBarState.shared
     @State private var tet = MainTabView.tetNow()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("settings.theme") private var theme = "system"
@@ -41,7 +48,9 @@ struct MainTabView: View {
             page(2) { UtilitiesView() }
             page(3) { PersonalView() }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { LATabBar(tab: $tab).environment(\.tone, tet ? .tet : .normal) }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !bar.hidden { LATabBar(tab: $tab).environment(\.tone, tet ? .tet : .normal) }
+        }
         .tint(LAColor.acc)
         .onChange(of: scenePhase) { if $0 == .active { tet = MainTabView.tetNow() } }
         .onReceive(NotificationCenter.default.publisher(for: .openTab)) { n in

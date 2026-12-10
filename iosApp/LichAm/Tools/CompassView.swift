@@ -237,9 +237,8 @@ struct CompassView: View {
         .environment(\.tone, HubTone.phongThuy.tone)
         .toolbar(.hidden, for: .navigationBar)
         // Thanh Khóa hướng nằm ở đáy như Android: ẩn thanh tab của app khi đang ở la bàn.
-        .toolbar(.hidden, for: .tabBar)
-        .onAppear(perform: begin)
-        .onDisappear { sensor.stop(); UIApplication.shared.isIdleTimerDisabled = false }
+        .onAppear { TabBarState.shared.hidden = true; begin() }
+        .onDisappear { TabBarState.shared.hidden = false; sensor.stop(); UIApplication.shared.isIdleTimerDisabled = false }
         .onReceive(ticker) { _ in tick() }
         .onChange(of: full) { f in UIApplication.shared.isIdleTimerDisabled = f }
         .onChange(of: lockMsg) { m in
