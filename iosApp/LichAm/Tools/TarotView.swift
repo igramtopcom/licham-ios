@@ -1168,6 +1168,25 @@ private struct TResult: View {
                         TCallout(label: "Tự hỏi", text: Tarot.shared.askLine(t: t, spreadId: spread.id, ids: r.cards, topic: r.topic))
                         if let a = Tarot.shared.smallAct(t: t, spreadId: spread.id, ids: r.cards, topic: r.topic) { TCallout(label: "Một việc nhỏ", text: a) }
                     }
+                    // Lối hỏi Thầy nằm ngay trong lời giải: Thầy nhận cả lần trải (kiểu trải, chủ đề, câu hỏi, từng lá, lời app).
+                    NavigationLink {
+                        ThayView(screen: "Tarot: \(spread.name)", suggestions: TarotThay.shared.suggestions(spreadId: spread.id),
+                                 extra: { [r] in TarotThay.shared.context(t: t, spreadId: r.spread, ids: r.cards, topic: r.topic, question: r.q, date: r.date) })
+                    } label: {
+                        HStack(spacing: 12) {
+                            ThayAvatar(size: 40)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Hỏi Thầy về lần trải này").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                                Text("Thầy đọc các lá bạn vừa rút và cùng bạn ngẫm").font(LAType.label).foregroundColor(LAColor.ink2)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 56)
+                        .background(RoundedRectangle(cornerRadius: 16).fill(LAColor.paper2))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Hỏi Thầy Lão Đại")
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Cảm nhận của bạn").font(LAType.label).foregroundColor(LAColor.ink2)
                         TextField("Điều gì chạm vào bạn trong lần trải này?", text: $note, axis: .vertical)

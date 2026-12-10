@@ -240,16 +240,7 @@ struct SoTetView: View {
                 }
                 .frame(height: 3)
             }
-            ShareLink(item: ui.shareText(year: year, host: Int32(host), today: today)) {
-                HStack(spacing: 8) {
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .semibold))
-                    Text("Gửi lịch Tết cho cả nhà").font(LAType.secondaryStrong)
-                }
-                .foregroundColor(HubCream).padding(.horizontal, 16).frame(minHeight: 44)
-                .overlay(Capsule().stroke(HubGold.opacity(0.75), lineWidth: 1))
-                .contentShape(Capsule())
-            }
-            .padding(.top, 4)
+            TetShareButton(year: year, host: host > 0 ? host : nil, today: today).padding(.top, 4)
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -697,5 +688,97 @@ enum GiaoThuaAbroad {
         let noteAt = AppZone.calendar.date(from: DateComponents(year: Int(s.year), month: Int(s.month), day: Int(s.day), hour: 21)) ?? v
         let vnText = v < noteAt ? "Ở Việt Nam đã sang năm mới từ \(clockDay(vn, from: eve))." : "Ở Việt Nam sang năm mới lúc \(clockDay(vn, from: eve))."
         return (eve, 21 * 60, "Đêm nay giao thừa", "Lễ giao thừa lúc nửa đêm nay. \(vnText)")
+    }
+}
+
+
+/// Nút "Gửi lịch Tết cho cả nhà": ảnh "Lịch Tết nhà mình" (TetShare Android) kèm chữ cho ứng dụng không nhận ảnh.
+private struct TetShareButton: View {
+    let year: Int32
+    let host: Int?
+    let today: Int32
+    @State private var img: Image?
+
+    var body: some View {
+        let text = TetShareUi.shared.text(year: year, host: host.map { KotlinInt(int: Int32($0)) }, today: today)
+        Group {
+            if let img {
+                ShareLink(item: img, message: Text(text), preview: SharePreview("Lịch Tết nhà mình", image: img)) { label }
+            } else {
+                ShareLink(item: text) { label }
+            }
+        }
+        .task {
+            let r = ImageRenderer(content: TetShareCard(year: year, host: host, today: today))
+            r.scale = 3
+            r.proposedSize = ProposedViewSize(width: 360, height: nil)
+            img = r.uiImage.map { Image(uiImage: $0) }
+        }
+        .fullScreenCover(isPresented: .constant(UserDefaults.standard.string(forKey: "qa_share_card") == "tet")) {
+            ScrollView { TetShareCard(year: year, host: host, today: today) }.background(Color.black.ignoresSafeArea())
+        }
+    }
+
+    private var label: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .semibold))
+            Text("Gửi lịch Tết cho cả nhà").font(LAType.secondaryStrong)
+        }
+        .foregroundColor(HubCream).padding(.horizontal, 16).frame(minHeight: 44)
+        .overlay(Capsule().stroke(HubGold.opacity(0.75), lineWidth: 1))
+        .contentShape(Capsule())
+    }
+}
+
+/// Ảnh "Lịch Tết nhà mình": nền giấy sáng, gáy son, chỉ vàng đôi; mỗi mục tên việc, ngày (nâu đồng), các dòng chi tiết. Ngang 360 (xuất gấp 3).
+struct TetShareCard: View {
+    let year: Int32
+    let host: Int?
+    let today: Int32
+    private static let son = Color(hex: 0xA8352A), gold = Color(hex: 0xE8BE5A), cream = Color(hex: 0xFFF3D6)
+    private static let ink = Color(hex: 0x1C2620), ink2 = Color(hex: 0x3E453F), ink3 = Color(hex: 0x6A706B), line = Color(hex: 0xE6DCC8)
+    private static let lunar = Color(hex: 0x945700)
+
+    var body: some View {
+        let ui = TetShareUi.shared
+        let rows = ui.rows(year: year, host: host.map { KotlinInt(int: Int32($0)) }, today: today)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("LỊCH TẾT NHÀ MÌNH").font(ShareInk.font(11, .bold)).kerning(0.7).foregroundColor(Self.gold)
+                Text(ui.title(year: year)).font(ShareInk.font(21, .bold)).foregroundColor(Self.cream)
+                if let t = ui.tetLine(year: year) { Text(t).font(ShareInk.font(12, .medium)).foregroundColor(Self.cream) }
+            }
+            .padding(.horizontal, 21).padding(.vertical, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Self.son)
+            VStack(spacing: 2.5) {
+                Rectangle().fill(Self.gold).frame(height: 1.3)
+                Rectangle().fill(Self.gold).frame(height: 0.7)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
+                    if i > 0 { Rectangle().fill(Self.line).frame(height: 0.7).padding(.vertical, 12) }
+                    Text(r.title).font(ShareInk.font(15, .bold)).foregroundColor(Self.ink)
+                    Text(r.date).font(ShareInk.font(12, .medium)).foregroundColor(Self.lunar).padding(.top, 3)
+                    ForEach(r.lines, id: \.self) { l in
+                        Text(l).font(ShareInk.font(12)).foregroundColor(Self.ink2).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                    }
+                }
+                Rectangle().fill(Self.line).frame(height: 0.7).padding(.top, 16)
+                VStack(spacing: 6) {
+                    Text("Lịch Âm").font(ShareInk.font(14, .bold)).foregroundColor(Self.lunar)
+                    Text(TetShareUi.shared.FOOT).font(ShareInk.font(10)).foregroundColor(Self.ink3)
+                }
+                .frame(maxWidth: .infinity).padding(.top, 14)
+            }
+            .padding(.horizontal, 21).padding(.top, 20).padding(.bottom, 18)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: 0xFFFDF8))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(20)
+        .background(Color(hex: 0xF6F1E7))
+        .frame(width: 360)
+        .environment(\.colorScheme, .light)
     }
 }

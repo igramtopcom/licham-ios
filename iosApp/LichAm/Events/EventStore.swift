@@ -80,6 +80,7 @@ final class EventStore: ObservableObject {
     func sync() {
         let c = UNUserNotificationCenter.current()
         let plans = EventReminders.shared.planOf(events: events, todayJd: AppZone.todayJd(), windowDays: EventReminders.shared.WINDOW_DAYS)
+        let vn = EventReminders.shared.vnDayPlans(events: events, todayJd: AppZone.todayJd(), windowDays: EventReminders.shared.WINDOW_DAYS)
         c.getPendingNotificationRequests { pending in
             c.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("ev:") })
             let now = Date()
@@ -97,7 +98,32 @@ final class EventStore: ObservableObject {
                 content.sound = .default
                 c.add(UNNotificationRequest(identifier: p.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: dc, repeats: false)))
             }
+            // Khi Việt Nam sang ngày giỗ (máy chậm hơn Việt Nam): 0 giờ ngày giỗ ở Việt Nam đổi ra giờ máy.
+            for p in vn.prefix(8) {
+                guard let when = Self.vnStart(jd: p.notifyJd), when > now else { continue }
+                let content = UNMutableNotificationContent()
+                content.title = p.title
+                content.body = p.text
+                content.sound = .default
+                let dc = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: when)
+                c.add(UNNotificationRequest(identifier: p.id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: dc, repeats: false)))
+            }
         }
+    }
+
+    /// 0 giờ ngày [jd] ở Việt Nam đổi ra giờ máy, kẹp trong 7 giờ sáng đến 9 giờ tối; nil khi máy không chậm hơn Việt Nam.
+    static func vnStart(jd: Int32) -> Date? {
+        guard let vnZ = TimeZone(identifier: "Asia/Ho_Chi_Minh") else { return nil }
+        let s = LunarCalendar.shared.jdToDate(jd: jd)
+        var vc = Calendar(identifier: .gregorian); vc.timeZone = vnZ
+        guard let t = vc.date(from: DateComponents(year: Int(s.year), month: Int(s.month), day: Int(s.day))) else { return nil }
+        let here = TimeZone.current
+        guard here.secondsFromGMT(for: t) < vnZ.secondsFromGMT(for: t) else { return nil }
+        var lc = Calendar(identifier: .gregorian); lc.timeZone = here
+        let h = lc.component(.hour, from: t)
+        if h < 7 { return lc.date(bySettingHour: 7, minute: 0, second: 0, of: t) }
+        if h >= 22 { return lc.date(bySettingHour: 21, minute: 0, second: 0, of: t) }
+        return t
     }
 
     private static func demo() -> [UserEvent] {

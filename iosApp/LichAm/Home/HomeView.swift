@@ -5,6 +5,13 @@ import LichAmCore
 /// Mọi chữ lấy từ lõi (`HomeSheets`, core/home), cùng nguồn với Trang chủ Android.
 struct HomeView: View {
     @State private var todayJd: Int32 = AppZone.todayJd()
+    @AppStorage("abroadSeenZone") private var abroadSeen = ""
+    /// Ảnh chụp CI (máy chạy giờ UTC) chỉ hiện thẻ khi xin rõ bằng qa_abroad.
+    private var abroadShown: Bool {
+        let d = UserDefaults.standard
+        if d.string(forKey: "qa_date") != nil { return d.string(forKey: "qa_abroad") == "YES" }
+        return AppZone.abroad && !AppZone.vnTime && abroadSeen != TimeZone.current.identifier
+    }
     @State private var jd: Int32 = AppZone.todayJd()
     /// Lịch tháng đang mở và tháng đang xem (năm, tháng dương).
     @State private var expanded = UserDefaults.standard.string(forKey: "qa_month") == "open"
@@ -68,6 +75,14 @@ struct HomeView: View {
                 // Sổ Tết (tháng Chạp đến Rằm tháng Giêng, chỉ hôm nay): một dòng tiến độ; ngày có thẻ cúng lễ thì không nhắc lại việc.
                 if s.isToday && TetBookUi.shared.stripYear(today: jd) != nil {
                     HomeTetStrip(today: jd, compact: s.le != nil) { goCode = "sotet"; showGo = true }.id("sotet")
+                }
+                // Ở ngoài Việt Nam: thẻ một lần (mỗi múi giờ) giải thích ngày âm theo Việt Nam, giờ theo nơi ở; tối trước giỗ thì báo Việt Nam đã sang ngày giỗ.
+                if s.isToday && abroadShown { AbroadCardView { abroadSeen = TimeZone.current.identifier }.id("abroad") }
+                if s.isToday && AppZone.abroad && !AppZone.vnTime {
+                    ForEach(AbroadText.shared.gioEveLines(events: events.events, today: jd, vnJd: AbroadCardView.vnTodayJd()), id: \.self) { t in
+                        Text(t).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading).card()
+                    }
                 }
                 if let eve = s.eve {
                     let first: String? = DayDetailText.shared.prayers(jd: jd + 1)?.items.first?.a

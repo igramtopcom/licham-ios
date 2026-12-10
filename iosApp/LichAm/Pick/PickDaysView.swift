@@ -226,7 +226,7 @@ struct PickDaysView: View {
             PickCompareSheet(purpose: purpose, persons: persons, female: profile.female, onFull: { j in DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { openFull(j) } })
         }
         .sheet(isPresented: $checking) {
-            PickDateSheet(title: "Kiểm tra một ngày", today: today) { jd in open(jd) }
+            PickDateSheet(title: "Kiểm tra một ngày", today: today, purposeCode: purpose.code, markYear: persons.first.map { Int($0.year) }, action: "Kiểm tra ngày này") { jd in open(jd) }
         }
         .sheet(isPresented: $pickingExam) {
             PickDateSheet(title: "Ngày thi, phỏng vấn", today: today) { jd in

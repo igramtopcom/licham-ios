@@ -18,7 +18,7 @@ jobs:
   ios:
     name: core và app iOS
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
 

@@ -261,7 +261,7 @@ final class ThayChat: ObservableObject {
                     let rem = ThayReminder(title: title, jd: res.jd, lunar: res.lunar, yearly: res.yearly, note: res.note)
                     // TH7: cùng ngày, cùng việc với thẻ đã hiện trong cuộc này: không hiện thẻ thứ hai.
                     let shown = msgs[min(fence, msgs.count)...].flatMap(\.reminders)
-                    if shown.contains(where: { $0.jd == rem.jd && $0.title == rem.title }) {
+                    if shown.contains(where: { $0.jd == rem.jd && ThayDup.shared.sameJob(a: $0.title, b: rem.title) }) {
                         out = "Thẻ nhắc \"\(title)\" ngày \(ThayCore.shared.dateText(jd: rem.jd)) đã hiện ở trên; đừng tạo thêm."
                     } else {
                         setLast { $0.reminders.append(rem) }
@@ -496,6 +496,8 @@ struct ThayView: View {
 
     private func reminderCard(_ r: ThayReminder) -> some View {
         let done = chat.saved.contains(r.key)
+        // TH7: trùng sự kiện đã có (cùng ngày, cùng việc) thì không lưu thêm.
+        let existing = !done && ThayDup.shared.existsIn(events: EventStore.shared.events, title: r.title, jd: r.jd)
         let s = LunarCalendar.shared.jdToDate(jd: r.jd)
         let l = LunarCalendar.shared.jdToLunar(dayNumber: r.jd, timeZone: 7.0)
         let when = r.lunar ? "Ngày \(l.day)/\(l.month) âm lịch (\(s.day)/\(s.month)/\(s.year))" : "Ngày \(s.day)/\(s.month)/\(s.year) (âm \(l.day)/\(l.month))"
@@ -507,6 +509,10 @@ struct ThayView: View {
                 Text(when + (r.yearly ? ", hằng năm" : "")).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
+            if existing {
+                Text("Đã có trong Sự kiện").font(LAType.labelStrong).foregroundColor(LAColor.ink2).multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 120, alignment: .trailing).padding(.horizontal, 6)
+            } else {
             Button {
                 EventStore.shared.save(ThayCore.shared.reminderEvent(title: r.title, jd: r.jd, lunar: r.lunar, yearly: r.yearly, note: r.note))
                 chat.markSaved(r)
@@ -516,6 +522,7 @@ struct ThayView: View {
                     .background(Capsule().fill(done ? LAColor.paper2 : LAColor.acc))
             }
             .buttonStyle(.plain).disabled(done)
+            }
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LAColor.paper))
@@ -682,10 +689,24 @@ private struct ThayCopyAction: View {
 /// Avatar, lời mời theo ngày, gợi ý một hàng vuốt ngang (chữ lớn: xuống dòng), ô gõ câu hỏi luôn có.
 struct HomeAskCard: View {
     let sheet: HomeSheet
+    /// Trang chủ: lời Thầy về giờ xuất hành, hướng (askQuote Android). Chi tiết ngày đã có giờ, hướng ở thẻ trên nên chỉ mời hỏi.
+    var showQuote = true
     let onAsk: (String) -> Void
     @ObservedObject private var profile = ProfileStore.shared
     @Environment(\.dynamicTypeSize) private var dts
     @State private var text = ""
+
+    private var quote: Text {
+        let parts = HomeAsk.shared.quote(jd: sheet.jd, todayJd: AppZone.todayJd(), hour: Int32(AppZone.hour()),
+                                         birthYear: profile.birthYear.map { KotlinInt(int: Int32($0)) })
+        return parts.reduce(Text("")) { acc, p in
+            switch p.tone {
+            case 1: return acc + Text(p.text).bold().foregroundColor(LAColor.lunar)
+            case 2: return acc + Text(p.text).bold().foregroundColor(LAColor.red)
+            default: return acc + Text(p.text).foregroundColor(LAColor.ink)
+            }
+        }
+    }
 
     private var asks: [String] {
         if sheet.isToday { return ThayChat.defaultAsk }
@@ -703,8 +724,12 @@ struct HomeAskCard: View {
                         Text("Thầy Lão Đại").font(LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
                         Text("bàn theo ngày\(profile.birthYear != nil ? " và tuổi" : "") của bạn").font(LAType.meta).foregroundColor(LAColor.ink3)
                     }
-                    Text("Còn điều gì băn khoăn về ngày này, cứ hỏi Thầy.").font(LAType.secondary).foregroundColor(LAColor.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if showQuote {
+                        quote.font(LAType.secondary).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("Còn điều gì băn khoăn về ngày này, cứ hỏi Thầy.").font(LAType.secondary).foregroundColor(LAColor.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             if large {

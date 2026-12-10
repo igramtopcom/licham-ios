@@ -384,10 +384,23 @@ struct ZodiacView: View {
                 }
             }
             if let m = natal {
-                ZGoldNote {
-                    Text(ui.natalTitle(r: m)).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
-                    Text(ui.natalText(r: m, hourKnown: w.hour >= 0)).font(LAType.secondary).foregroundColor(LAColor.ink2).lineSpacing(3)
+                // Mặt Trăng gốc: chạm để sang Bản đồ sao (NatalMoonNote Android).
+                NavigationLink { NatalView() } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ZGoldNote {
+                            Text(ui.natalTitle(r: m)).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                            Text(ui.natalText(r: m, hourKnown: w.hour >= 0)).font(LAType.secondary).foregroundColor(LAColor.ink2).lineSpacing(3)
+                        }
+                        HStack(spacing: 4) {
+                            Text("Xem Bản đồ sao").font(LAType.bodyStrong)
+                            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold))
+                        }
+                        .foregroundColor(LAColor.acc).frame(minHeight: 44).padding(.leading, 15)
+                    }
+                    .multilineTextAlignment(.leading)
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Mở Bản đồ sao")
             }
         }, hasBody: showCusp || natal != nil)
     }

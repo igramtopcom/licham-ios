@@ -19,6 +19,9 @@ struct UtilitiesView: View {
     @ObservedObject private var profile = ProfileStore.shared
     @State private var scrolled = false
     @State private var soonName: String?
+    /// Người nâng cấp từ app 2.x (còn khóa Flutter trong UserDefaults) mới cần lời nhắc "18 mục xem ngày nay ở đâu".
+    @AppStorage("hintSeen") private var hintSeen = false
+    @State private var upgraded = UserDefaults.standard.dictionaryRepresentation().keys.contains { $0.hasPrefix("flutter.") }
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var dts
 
@@ -39,6 +42,7 @@ struct UtilitiesView: View {
                                     results(proxy)
                                 } else {
                                     if focused { suggestions }
+                                    if upgraded && !hintSeen { legacyHint(proxy) }
                                     Section(header: categoryBar(proxy)) {
                                         content(proxy)
                                     }
@@ -236,6 +240,19 @@ struct UtilitiesView: View {
                 HStack(spacing: 8) {
                     ForEach(HubSearch.suggestions, id: \.self) { s in chip(s) { query = s } }
                 }
+            }
+        }
+    }
+
+    private func legacyHint(_ proxy: ScrollViewProxy) -> some View {
+        box(spacing: 10) {
+            Text("Tìm Kết hôn, Dạm ngõ, Động thổ…?").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+            (Text("18 mục xem ngày của bản trước nay nằm trong nhóm ") + Text("Chọn ngày").bold()
+                + Text(" bên dưới. Lịch tháng ở tab Lịch, ngày giỗ ở tab Sự kiện."))
+                .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                chip("Xem 18 việc", strong: true) { hintSeen = true; openAllPurposes(proxy) }
+                chip("Đã hiểu") { hintSeen = true }
             }
         }
     }

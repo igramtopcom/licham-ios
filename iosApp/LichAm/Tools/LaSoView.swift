@@ -67,6 +67,8 @@ struct LSRecord: Codable, Identifiable, Equatable {
     var place: String
     /// Sinh ở nước ngoài: quy giờ sinh về giờ Việt Nam (mặc định giữ giờ đồng hồ nơi sinh, như Android).
     var toVn: Bool? = nil
+    /// Cách xưng hô trong bài (mã LaSoStory.Address); nil là tự động theo tuổi.
+    var addr: String? = nil
 
     var dateText: String { "\(d)/\(m)/\(y)" }
     var hourText: String { hour < 0 ? "chưa rõ giờ" : "giờ \(LaSoUi.shared.CHI[Int(LaSoUi.shared.chiOfHour(h: Int32(hour)))])" }
@@ -153,7 +155,7 @@ final class LSText: ObservableObject {
         }
     }
 
-    private func key(_ r: LSRecord) -> String { "\(r.id)|\(r.name)|\(r.male)|\(r.y)|\(r.m)|\(r.d)|\(r.hour)|\(r.minute)|\(r.place)|\(r.toVn ?? false)" }
+    private func key(_ r: LSRecord) -> String { "\(r.id)|\(r.name)|\(r.male)|\(r.y)|\(r.m)|\(r.d)|\(r.hour)|\(r.minute)|\(r.place)|\(r.toVn ?? false)|\(r.addr ?? "")" }
 
     func story(_ r: LSRecord) -> LaSoStory.Story? {
         let k = key(r)
@@ -161,7 +163,7 @@ final class LSText: ObservableObject {
         guard let text, !pending.contains(k) else { return nil }
         pending.insert(k)
         DispatchQueue.global(qos: .userInitiated).async {
-            let s = LaSoUi.shared.story(text: text, c: r.chart(), todayJd: AppZone.todayJd())
+            let s = LaSoUi.shared.storyAs(text: text, c: r.chart(), todayJd: AppZone.todayJd(), addr: r.addr ?? "AUTO")
             DispatchQueue.main.async { self.stories[k] = s; self.pending.remove(k) }
         }
         return nil
@@ -445,6 +447,7 @@ private struct LSInput: View {
     @State private var chi: Int
     @State private var place: String
     @State private var toVn: Bool
+    @State private var addr: String
     @State private var pickDate = false
     @State private var pickCity = false
 
@@ -462,6 +465,7 @@ private struct LSInput: View {
         _chi = State(initialValue: rec.map { $0.hour < 0 ? -1 : Int(LaSoUi.shared.chiOfHour(h: Int32($0.hour))) } ?? -2)
         _place = State(initialValue: rec?.place ?? "vn")
         _toVn = State(initialValue: rec?.toVn ?? false)
+        _addr = State(initialValue: rec?.addr ?? "AUTO")
     }
 
     private var ready: Bool { chi != -2 && !name.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -517,6 +521,16 @@ private struct LSInput: View {
                 }
             }
             LSCard(gap: 10) {
+                Text("Cách xưng hô trong bài").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
+                    ForEach(LaSoUi.shared.addressOptions(male: male), id: \.self) { o in
+                        let k = String(o.split(separator: "|")[0]), t = String(o.split(separator: "|")[1])
+                        LSChip(text: t, on: addr == k) { addr = k }
+                    }
+                }
+                Text(LaSoUi.shared.addressNote(male: male)).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+            LSCard(gap: 10) {
                 Text("Giờ sinh").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
                 Text("Giờ sinh quyết định cung Mệnh và vị trí 12 cung. Chưa rõ thì vẫn lập được, bổ sung sau.").font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
@@ -530,7 +544,7 @@ private struct LSInput: View {
                 guard ready else { return }
                 onSave(LSRecord(id: rec?.id ?? UUID().uuidString, name: name.trimmingCharacters(in: .whitespaces), rel: rel, male: male, y: y, m: m, d: d,
                                 hour: chi < 0 ? -1 : Int(LaSoUi.shared.hourOfChi(chi: Int32(chi))), minute: 0, place: place,
-                                toVn: place.hasPrefix("abroad:") && toVn ? true : nil))
+                                toVn: place.hasPrefix("abroad:") && toVn ? true : nil, addr: addr == "AUTO" ? nil : addr))
             }
             .opacity(ready ? 1 : 0.45)
             if !ready {
@@ -1185,6 +1199,7 @@ private struct LSGridTab: View {
     @State private var sel: Int32 = -1
     @State private var yearOn = UserDefaults.standard.string(forKey: "qa_ls_year") == "1"
     @State private var vy: Int32 = lsViewYear()
+    @State private var guide = UserDefaults.standard.string(forKey: "qa_ls_guide") == "1"
 
     var body: some View {
         let c = rec.chart(vy)
@@ -1212,9 +1227,60 @@ private struct LSGridTab: View {
             LSGrid(rec: rec, c: c, sel: k, year: yearOn) { sel = $0 }
             Text("Chạm một cung để xem; cung đang chọn sáng cùng ba cung tam hợp, xung chiếu. M miếu, V vượng, Đ đắc, B bình, H hãm.")
                 .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+            LSLink(text: "Cách đọc lưới 12 cung") { guide = true }.padding(.horizontal, 4)
             LSQuickPalace(c: c, k: k) { go("palace:\(rec.id):\(k)") }
             LSFootnote()
         }
+        .sheet(isPresented: $guide) { LSGuideSheet() }
+    }
+}
+
+/// "Cách đọc lá số" (GuideSheet Android, LS26): giải thích từng ký hiệu theo đúng khung ô của lưới.
+private struct LSGuideSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    row(Text("Mệnh  4").font(LAType.metaStrong).foregroundColor(LAColor.lunar), "Trên cùng mỗi ô",
+                        "Tên cung và tuổi bắt đầu đại vận (10 năm; sách Thái Thứ Lang gọi là đại hạn).")
+                    row(Text("Tử Vi V").font(LAType.metaStrong).foregroundColor(LAColor.ink), "Chữ đậm: chính tinh", "M V Đ B H là độ sáng: miếu, vượng, đắc, bình, hãm.")
+                    row(HStack(spacing: 4) { badge("Lộc"); badge("Kỵ") }, "Tứ Hóa", "Lộc, Quyền, Khoa, Kỵ, thụt vào dưới sao mang hóa.")
+                    row(Text("Lộc Tồn").font(LAType.meta).foregroundColor(LAColor.acc), "Xanh: sao tốt", "Xám: sao cần lưu ý. Ô chỉ hiện sao chính yếu, \"+N sao\" là số sao còn lại.")
+                    row(Text("Thái Âm").font(LAType.meta).italic().foregroundColor(LAColor.ink2), "Vô chính diệu",
+                        "Cung không có chính tinh: dòng \"mượn cung đối\" và chữ nghiêng là chính tinh mượn từ cung đối diện.")
+                    row(Text("Thân cư").font(LAType.metaStrong).foregroundColor(LAColor.lunar).padding(.horizontal, 5)
+                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(LAColor.lunar, lineWidth: 1.2)), "Cung an Thân", "Nơi Thân cư, nói về nửa sau cuộc đời.")
+                    row((Text("Canh Thìn  ").foregroundColor(LAColor.ink2) + Text("Ngọ").foregroundColor(LAColor.lunar)).font(LAType.meta), "Dưới cùng mỗi ô",
+                        "Can chi của cung; chữ nâu đồng bên phải là năm tiểu hạn (năm có chi ấy, tiểu hạn đến cung này).")
+                    row(Text("Tuần").font(LAType.metaStrong).foregroundColor(LAColor.paper).padding(.horizontal, 7).background(Capsule().fill(LAColor.ink)),
+                        "Tuần, Triệt", "Nhãn nền đậm trong hai cung bị ảnh hưởng (ảnh xuất đặt trên vạch giữa hai cung).")
+                    Text("Ô giữa là thiên bàn: ngày giờ sinh, bản mệnh, cục, mệnh chủ, thân chủ và hạn năm đang xem. Chạm một cung để chọn; ba cung tam phương tứ chính có viền đồng nhạt.")
+                        .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(20)
+            }
+            .background(LAColor.paper.ignoresSafeArea())
+            .navigationTitle("Cách đọc lá số")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() } } }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func badge(_ t: String) -> some View {
+        Text(t).font(LAType.meta).foregroundColor(LAColor.paper).padding(.horizontal, 5).background(RoundedRectangle(cornerRadius: 4).fill(t == "Kỵ" ? LAColor.ink2 : LAColor.lunar))
+    }
+
+    private func row<S: View>(_ sample: S, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            sample.frame(width: 104).frame(minHeight: 40).background(RoundedRectangle(cornerRadius: 10).fill(LAColor.paper2))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                Text(text).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1630,7 +1696,7 @@ private struct LSYearScreen: View {
         let input = rec.input(Int32(y))
         let jd = AppZone.todayJd()
         DispatchQueue.global(qos: .userInitiated).async {
-            let s = LaSoUi.shared.tieuVan(text: t, input: input, todayJd: jd)
+            let s = LaSoUi.shared.tieuVanAs(text: t, input: input, todayJd: jd, addr: rec.addr ?? "AUTO")
             DispatchQueue.main.async { if y == year { secs = s; builtFor = y } }
         }
     }
@@ -1769,7 +1835,7 @@ private struct LSPairCard: View {
         let kin = LSKin.of(rec, store.list)
         let people = [kin.partner].compactMap { $0 } + kin.children + kin.parents
         if !people.isEmpty {
-            let me = LaSoUi.shared.goiRaw(c: c)
+            let me = LaSoUi.shared.goiAs(c: c, addr: rec.addr ?? "AUTO")
             LSCard(gap: 8) {
                 Text("Đặt cạnh lá số người nhà").font(LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
                 Text("Hai lá đặt cạnh nhau để tìm cách sống cùng cho thuận: nét hợp, chỗ cần nhường, việc nên làm.")
@@ -1952,8 +2018,8 @@ private struct LSAskCard: View {
     private func load() async {
         guard !codes.isEmpty else { answers = []; return }
         busy = true
-        let t = text, ch = c, cs = codes, today = AppZone.todayJd()
-        let r = await Task.detached(priority: .userInitiated) { LaSoAskUi.shared.answers(text: t, c: ch, codes: cs, todayJd: today) }.value
+        let t = text, ch = c, cs = codes, today = AppZone.todayJd(), ad = rec.addr ?? "AUTO"
+        let r = await Task.detached(priority: .userInitiated) { LaSoAskUi.shared.answers(text: t, c: ch, codes: cs, todayJd: today, addr: ad) }.value
         if cs == codes { answers = r }
         busy = false
     }

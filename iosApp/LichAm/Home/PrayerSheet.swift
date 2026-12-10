@@ -15,6 +15,7 @@ struct PrayerSheet: View {
     @State private var variant = 0
     @State private var filling = false
     @State private var praying = false
+    @State private var askFill: [String] = []
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var prefs = VanKhanPrefs.shared
 
@@ -113,13 +114,24 @@ struct PrayerSheet: View {
                     ForEach(inputs.filter { $0.choice != nil && v[$0.key] == nil }, id: \.key) { inp in
                         if let c = inp.choice { ChoiceAsk(choice: c) { prefs.saveChoice(c.key, $0) } }
                     }
-                    Button { praying = true } label: {
-                        Label("Khấn", systemImage: "flame").font(LAType.bodyStrong).foregroundColor(LeInk.on)
+                    Button {
+                        // Còn chỗ trống (tên, địa chỉ, bố mẹ còn hay đã khuất): hỏi điền trước, không đưa người khấn vào bài toàn chỗ trống.
+                        let m = PrayerFill.shared.missing(id: id, tpl: tplIndex, values: v)
+                        if m.isEmpty { praying = true } else { askFill = m }
+                    } label: {
+                        Label("Mở bài để khấn", systemImage: "flame").font(LAType.bodyStrong).foregroundColor(LeInk.on)
                             .frame(maxWidth: .infinity, minHeight: 50)
                             .background(Capsule().fill(LeInk.button))
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Mở bài toàn màn hình, chữ to, màn hình không tắt")
+                    Text("Chữ to, màn hình luôn sáng").font(LAType.label).foregroundColor(LAColor.ink3).frame(maxWidth: .infinity).padding(.top, -6)
+                    .alert("Điền tên trước?", isPresented: Binding(get: { !askFill.isEmpty }, set: { if !$0 { askFill = [] } })) {
+                        Button("Điền thông tin") { askFill = []; filling = true }
+                        Button("Khấn luôn") { askFill = []; praying = true }
+                    } message: {
+                        Text("Bài còn chỗ trống: \(askFill.map { $0.lowercased() }.joined(separator: ", ")). Điền một lần, bài nào cũng tự điền. Khấn luôn thì chỗ trống hiện lời nhắc để tự đọc.")
+                    }
                     PrayerBody(blocks: PrayerText.shared.blocksWith(id: id, tpl: tplIndex, values: v, hideNotes: false), size: CGFloat(size))
                     if !doc.source.isEmpty {
                         Text(doc.source).font(LAType.label).foregroundColor(LAColor.ink3).padding(.top, 8)
@@ -295,29 +307,149 @@ struct PersonalizeSheet: View {
     }
 }
 
-/// Chế độ khấn: toàn màn, chữ to hơn, chỉ còn lời cần đọc; màn hình không tự tắt trong lúc khấn.
+/// Bảng màu đọc khi khấn (READ_THEMES Android): Sáng, Kem, Tối.
+struct ReadTheme {
+    let name: String, bg: Color, ink: Color, ink3: Color, accent: Color, panel: Color, chip: Color
+    static let all = [
+        ReadTheme(name: "Sáng", bg: Color(hex: 0xFFFFFF), ink: Color(hex: 0x212121), ink3: Color(hex: 0x5F5F5F), accent: Color(hex: 0x6E4F0E),
+                  panel: Color(hex: 0xFFFFFF), chip: Color.black.opacity(0.08)),
+        ReadTheme(name: "Kem", bg: Color(hex: 0xF5E6C4), ink: Color(hex: 0x2C1A0E), ink3: Color(hex: 0x6B5434), accent: Color(hex: 0x7A4A12),
+                  panel: Color(hex: 0xFFF8E8), chip: Color(hex: 0x2C1A0E).opacity(0.1)),
+        ReadTheme(name: "Tối", bg: Color(hex: 0x141414), ink: Color(hex: 0xE5DDD0), ink3: Color(hex: 0xA39C90), accent: Color(hex: 0xE6C27A),
+                  panel: Color(hex: 0x242424), chip: Color(hex: 0xE5DDD0).opacity(0.1)),
+    ]
+}
+
+/// Chế độ khấn (VanKhanReader Android): toàn màn, chỉ còn lời cần đọc, màn hình không tự tắt. Nút "Aa" mở bảng cách hiển thị
+/// (Sáng / Kem / Tối, cỡ chữ Vừa / To / Rất to, tự cuộn Tắt / Chậm / Vừa / Nhanh). Chạm nửa dưới màn hình là lật xuống một đoạn.
+/// Tự cuộn dừng ở chỗ sang bài kế ("vái rồi khấn tiếp") và ở cuối bài.
 struct PrayingView: View {
     let title: String
     let blocks: [PrayerBlock]
     let size: CGFloat
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("vk.readTheme") private var theme = 1
+    @AppStorage("vk.readSize") private var sizeIx = 1
+    @State private var speed = 0
+    @State private var panel = false
+    @State private var at = 0
+    @State private var paused: String?
+
+    private static let sizes: [(String, CGFloat)] = [("Vừa", 26), ("To", 32), ("Rất to", 40)]
+    private static let speeds = ["Tắt", "Chậm", "Vừa", "Nhanh"]
 
     var body: some View {
+        let t = ReadTheme.all[min(max(theme, 0), 2)]
+        let fs = Self.sizes[min(max(sizeIx, 0), 2)].1
         NavigationStack {
-            ScrollView {
-                PrayerBody(blocks: blocks, size: size + 5)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        PrayerBody(blocks: blocks, size: fs, ink: t.ink, ink3: t.ink3, accent: t.accent)
+                        Color.clear.frame(height: 240)
+                    }
                     .padding(.horizontal, 22).padding(.vertical, 20)
+                }
+                .background(t.bg.ignoresSafeArea())
+                .overlay(alignment: .bottom) {
+                    // Chạm nửa dưới: lật xuống một đoạn (đặt máy lên bàn thờ, tay cầm hương vẫn chạm được).
+                    Color.clear.contentShape(Rectangle()).frame(maxWidth: .infinity).frame(height: 180)
+                        .onTapGesture { step(proxy) }
+                        .accessibilityHidden(true)
+                }
+                .overlay(alignment: .bottom) { if panel { controls(t) } }
+                .overlay(alignment: .top) {
+                    if let msg = paused {
+                        Text(msg).font(LAType.secondaryStrong).foregroundColor(t.ink).padding(.horizontal, 14).padding(.vertical, 10)
+                            .background(Capsule().fill(t.panel)).overlay(Capsule().stroke(t.ink3.opacity(0.3), lineWidth: 1)).padding(.top, 8)
+                    }
+                }
+                .task(id: "\(speed)|\(at)|\(sizeIx)") { await autoStep(proxy) }
             }
-            .background(LAColor.paper.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(t.bg, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(theme == 2 ? .dark : .light, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Xong") { dismiss() }.fontWeight(.bold) }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { withAnimation { panel.toggle() } } label: { Text("Aa").font(.system(size: 18, weight: .bold)) }
+                        .accessibilityLabel("Cách hiển thị")
+                }
             }
-            .tint(LAColor.lunar)
+            .tint(t.accent)
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    private func step(_ proxy: ScrollViewProxy) {
+        guard at < blocks.count - 1 else { return }
+        paused = nil
+        at += 1
+        withAnimation(.easeInOut(duration: 0.5)) { proxy.scrollTo(at, anchor: .top) }
+    }
+
+    /// Tự cuộn theo đoạn: thời gian mỗi đoạn theo độ dài chữ và tốc độ; tới đầu bài kế hoặc cuối bài thì dừng.
+    private func autoStep(_ proxy: ScrollViewProxy) async {
+        guard speed > 0, at < blocks.count else { return }
+        let chars = Double(blocks[at].text.count + blocks[at].lines.reduce(0) { $0 + $1.reduce(0) { $0 + $1.text.count } })
+        let perChar = [0, 0.16, 0.11, 0.07][speed] * Double(Self.sizes[min(max(sizeIx, 0), 2)].1) / 32
+        try? await Task.sleep(nanoseconds: UInt64(max(2.5, chars * perChar) * 1_000_000_000))
+        guard !Task.isCancelled else { return }
+        if at >= blocks.count - 1 { paused = "Đã hết bài"; speed = 0; return }
+        if blocks[at + 1].kind == 0 { paused = "Vái rồi khấn tiếp, chạm nửa dưới để sang bài kế"; speed = 0; return }
+        step(proxy)
+    }
+
+    private func controls(_ t: ReadTheme) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Cách hiển thị").font(.custom("SVN-GilroyBold", size: 17)).foregroundColor(t.ink)
+            HStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { i in
+                    let rt = ReadTheme.all[i]
+                    Button { theme = i } label: {
+                        VStack(spacing: 4) {
+                            Text("Aa").font(.custom("SVN-GilroyBold", size: 16)).foregroundColor(rt.ink)
+                                .frame(width: 44, height: 44).background(Circle().fill(rt.bg))
+                                .overlay(Circle().stroke(theme == i ? Color(hex: 0xC9962C) : t.ink3, lineWidth: theme == i ? 3 : 1.5))
+                            Text(rt.name).font(.custom(theme == i ? "SVN-GilroyBold" : "SVN-Gilroy", size: 13)).foregroundColor(t.ink)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(theme == i ? [.isSelected] : [])
+                }
+            }
+            Text("Cỡ chữ").font(.custom("SVN-GilroyBold", size: 15)).foregroundColor(t.ink)
+            choices(t, Self.sizes.map(\.0), sizeIx) { sizeIx = $0 }
+            Text("Tự cuộn").font(.custom("SVN-GilroyBold", size: 15)).foregroundColor(t.ink)
+            choices(t, Self.speeds, speed) { speed = $0; paused = nil }
+            Text("Nút Aa ở góc trên mở lại bảng này. Chạm nửa dưới màn hình để lật xuống.").font(.custom("SVN-Gilroy", size: 13)).foregroundColor(t.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 20).fill(t.panel))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(t.ink3.opacity(0.25), lineWidth: 1))
+        .padding(12)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private func choices(_ t: ReadTheme, _ opts: [String], _ sel: Int, _ pick: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Array(opts.enumerated()), id: \.offset) { i, o in
+                Button { pick(i) } label: {
+                    Text(o).font(.custom(i == sel ? "SVN-GilroyBold" : "SVN-Gilroy", size: 15))
+                        .foregroundColor(i == sel ? (t.name == "Tối" ? Color(hex: 0x2A1E06) : .white) : t.ink)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(RoundedRectangle(cornerRadius: 22).fill(i == sel ? t.accent : Color.clear))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(i == sel ? [.isSelected] : [])
+            }
+        }
+        .padding(4).background(RoundedRectangle(cornerRadius: 26).fill(t.chip))
     }
 }
 
@@ -359,40 +491,46 @@ private struct ListSection: View {
 struct PrayerBody: View {
     let blocks: [PrayerBlock]
     let size: CGFloat
+    var ink: Color = LAColor.ink
+    var ink3: Color = LAColor.ink3
+    var accent: Color = LAColor.lunar
 
     var body: some View {
         let headings = blocks.filter { $0.kind == 0 }.count
         VStack(alignment: .leading, spacing: size * 0.55) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { i, b in
+                Group {
                 switch b.kind {
                 case 0:
                     let n = blocks[...i].filter { $0.kind == 0 }.count
                     VStack(alignment: .leading, spacing: 4) {
-                        Rectangle().fill(LAColor.ink3.opacity(0.35)).frame(height: 1)
+                        Rectangle().fill(ink3.opacity(0.35)).frame(height: 1)
                         Text((headings > 1 ? "Bài \(n)/\(headings) · " : "") + b.text)
-                            .font(.custom("SVN-GilroyBold", size: size * 0.72, relativeTo: .body)).foregroundColor(LAColor.lunar)
+                            .font(.custom("SVN-GilroyBold", size: size * 0.72, relativeTo: .body)).foregroundColor(accent)
                     }
                     .padding(.top, size * 0.4)
                     .accessibilityAddTraits(.isHeader)
                 case 1:
-                    Text(b.text).font(.custom("SVN-Gilroy", size: size * 0.7, relativeTo: .body).italic()).foregroundColor(LAColor.ink3)
+                    Text(b.text).font(.custom("SVN-Gilroy", size: size * 0.7, relativeTo: .body).italic()).foregroundColor(ink3)
                         .fixedSize(horizontal: false, vertical: true)
                 case 2:
                     HStack(spacing: 10) {
                         Text(b.text).font(prayerFont)
                         if b.times > 1 {
                             Text("×\(b.times) · \(b.cue ?? "vái")")
-                                .font(.custom("SVN-GilroyBold", size: max(14, size * 0.62), relativeTo: .body)).foregroundColor(LAColor.lunar)
+                                .font(.custom("SVN-GilroyBold", size: max(14, size * 0.62), relativeTo: .body)).foregroundColor(accent)
                                 .padding(.horizontal, 10).padding(.vertical, 2)
-                                .overlay(Capsule().stroke(LAColor.lunar.opacity(0.6), lineWidth: 1))
+                                .overlay(Capsule().stroke(accent.opacity(0.6), lineWidth: 1))
                         }
                     }
-                    .foregroundColor(LAColor.ink)
+                    .foregroundColor(ink)
                 default:
-                    Text(attributed(b.lines)).font(prayerFont).foregroundColor(LAColor.ink)
+                    Text(attributed(b.lines)).font(prayerFont).foregroundColor(ink)
                         .lineSpacing(size * 0.7).fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
+                }
+                .id(i)
             }
         }
     }
@@ -406,7 +544,7 @@ struct PrayerBody: View {
             for seg in line {
                 var a = AttributedString(seg.text)
                 if seg.blank {
-                    a.foregroundColor = LAColor.ink3
+                    a.foregroundColor = ink3
                     a.backgroundColor = LAColor.gold.opacity(0.2)
                 }
                 out += a

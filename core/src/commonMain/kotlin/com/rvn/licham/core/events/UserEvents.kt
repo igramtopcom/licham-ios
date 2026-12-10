@@ -414,6 +414,17 @@ object EventReminders {
 
     private fun gioName(title: String): String = title.trim().removePrefix("Giỗ ").removePrefix("giỗ ")
 
+    /**
+     * Mốc "Khi Việt Nam sang ngày giỗ" (iOS): mỗi giỗ bật vnDay một mốc, [EventPlan.notifyJd] là ngày giỗ ở đây; app đổi 0 giờ ngày đó
+     * ở Việt Nam ra giờ máy (chỉ khi máy chậm hơn Việt Nam) rồi hẹn.
+     */
+    fun vnDayPlans(events: List<UserEvent>, todayJd: Int, windowDays: Int = WINDOW_DAYS): List<EventPlan> = events.filter { it.vnDayOn }.flatMap { e ->
+        e.occurrences(todayJd, todayJd + windowDays + 1).map { jd ->
+            val extra = e.anniversary(jd)?.let { " · $it" } ?: ""
+            EventPlan("ev:${e.id}@$jd-vn", jd, 0, "Việt Nam đã sang ngày giỗ ${gioName(e.title)}", "Ở đây ngày giỗ là ${dateText(jd)}$extra", e.id, jd)
+        }
+    }
+
     fun planOf(events: List<UserEvent>, todayJd: Int, windowDays: Int = WINDOW_DAYS): List<EventPlan> {
         val out = mutableListOf<EventPlan>()
         for (e in events) {
@@ -486,6 +497,9 @@ object EventText {
 
     /** Kiểu lặp (tên `repeat` trùng từ khóa Swift). */
     fun repeatOf(e: UserEvent): Repeat = e.repeat
+
+    /** Bật / tắt nhắc "Khi Việt Nam sang ngày giỗ" (chỉ giỗ). */
+    fun withVnDay(e: UserEvent, on: Boolean): UserEvent = e.copy(vnDay = on && e.type == EventType.GIO)
 
     /** Bật / tắt nhắc "Cuối tuần trước ngày giỗ" (chỉ giỗ). */
     fun withWeekend(e: UserEvent, on: Boolean): UserEvent = e.copy(weekend = on && e.type == EventType.GIO)

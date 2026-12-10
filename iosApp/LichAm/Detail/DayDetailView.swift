@@ -63,7 +63,7 @@ struct DayDetailView: View {
                     DetailHoursCard(d: d).id("hours")
                     DetailTravelCard(d: d, p: mp, today: todayJd, onDay: { jd = $0 }).id("travel")
                     DetailLookupCard(d: d, p: p, mine: mine).id("lookup")
-                    HomeAskCard(sheet: HomeSheets.shared.of(jd: jd, todayJd: todayJd, hour: AppZone.hour())) { thayQ = $0 }.id("ask")
+                    HomeAskCard(sheet: HomeSheets.shared.of(jd: jd, todayJd: todayJd, hour: AppZone.hour()), showQuote: false) { thayQ = $0 }.id("ask")
                     Text("Thông tin mang tính tham khảo theo lịch truyền thống.")
                         .font(LAType.label).foregroundColor(LAColor.ink3)
                         .frame(maxWidth: .infinity).padding(.top, 4)

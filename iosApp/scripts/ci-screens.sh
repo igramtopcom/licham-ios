@@ -48,12 +48,14 @@ xshot() { # tên, giao diện, cỡ chữ, ngày, giờ, rồi các cặp khóa 
   sleep 8
   xcrun simctl io "$DEV" screenshot "build/$name.png" >/dev/null
   # Màn trắng: app thoát hoặc treo. In lý do để sửa từ nhật ký CI.
-  if ! xcrun simctl spawn "$DEV" launchctl list 2>/dev/null | grep -q com.rvn.licham; then
+  # Lấy danh sách trước rồi mới tìm: grep -q đóng ống sớm, pipefail coi là lỗi và báo nhầm app thoát.
+  local procs; procs=$(xcrun simctl spawn "$DEV" launchctl list 2>/dev/null || true)
+  if ! grep -q com.rvn.licham <<< "$procs"; then
     echo "===APP THOÁT: $name==="
     xcrun simctl spawn "$DEV" log show --last 1m --style compact --predicate 'process == "LichAm"' 2>/dev/null | grep -iE "exception|fatal|crash|abort|Uncaught|error" | head -40 || true
     for f in ~/Library/Logs/DiagnosticReports/LichAm*; do [ -f "$f" ] && head -c 5000 "$f" && rm -f "$f"; done
   elif [ "${DIAG:-}" = "$name" ]; then
-    PID=$(xcrun simctl spawn "$DEV" launchctl list 2>/dev/null | grep com.rvn.licham | awk '{print $1}')
+    PID=$(grep com.rvn.licham <<< "$procs" | awk '{print $1}')
     echo "===MẪU LUỒNG CHÍNH: $name (pid $PID)==="
     [ -n "$PID" ] && [ "$PID" != "-" ] && sample "$PID" 2 2>/dev/null | grep -E "LichAm|Kotlin|kfun|SwiftUI" | head -40 || true
   fi
@@ -131,6 +133,7 @@ xshot pick-wedding light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_gro
 xshot pick-wedding-list light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_scroll list
 xshot pick-sheet light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_sheet 2461395
 xshot pick-month light large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1990 -qa_full YES -qa_span m:3 -qa_pick_scroll spans
+xshot home-abroad light large 2026-12-10 9 -qa_abroad YES
 xshot pick-sheet-dark dark large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1985 -qa_pick_sheet 2461397
 xshot pick-slip light large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1985 -qa_full 1 -qa_share_card slip
 xshot pick-compare light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_full 1 -qa_pick_compare 1 -cmp_CUOI_HOI 2461395,2461402,2461409
@@ -205,6 +208,7 @@ xshot xong-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_xong 
 xshot xong-empty light large 2026-12-09 10 -qa_tab 2 -qa_xong 1
 xshot sotet-main light large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m
 xshot sotet-don light large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -qa_sotet_at s0
+xshot sotet-share light large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -qa_share_card tet
 xshot sotet-chap light large 2027-01-30 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -tetbook.done.2027 '(tao,taomo,baosai)' -qa_sotet_at s0
 xshot sotet-tet dark large 2027-02-07 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -tetbook.done.2027 '(tao,taomo,baosai,banhchung,tatnien,giaothua,mung1)'
 xshot sotet-an dark large 2027-02-07 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -qa_sotet_at s1

@@ -25,6 +25,7 @@ struct EventEditSheet: View {
     @State private var remindAt = Date()
     @State private var eve = false
     @State private var weekend = false
+    @State private var vnDay = false
     @State private var hasTime = false
     @State private var timeAt = Date()
     @State private var note = ""
@@ -253,6 +254,18 @@ struct EventEditSheet: View {
                 .tint(LAColor.accFill)
                 .disabled(reminders.isEmpty)
             }
+            let vnAt = EventStore.vnStart(jd: AppZone.todayJd() + 1)
+            if vnAt != nil || vnDay {
+                Toggle(isOn: $vnDay) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Khi Việt Nam sang ngày giỗ").font(LAType.secondary).foregroundColor(LAColor.ink)
+                        Text(vnAt.map { "Nhắc lúc \(Self.clock($0)) hôm trước, giờ ở đây (nửa đêm ở Việt Nam)." } ?? "Chỉ nhắc khi giờ ở đây chậm hơn Việt Nam.")
+                            .font(LAType.label).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(LAColor.accFill)
+                .disabled(reminders.isEmpty)
+            }
         }
         if !reminders.isEmpty {
             HStack {
@@ -287,7 +300,17 @@ struct EventEditSheet: View {
             lunar: lunar, year: Int32(rep == .once && year == 0 ? nowYear : year), month: Int32(month), day: Int32(day), leap: leap,
             rep: rep.kotlin, reminders: ki(reminders.sorted()), remindAt: Int32(minutes(remindAt)),
             timeAt: Int32(hasTime ? minutes(timeAt) : -1), note: note, eve: eve)
-        return EventText.shared.withWeekend(e: e, on: weekend && !reminders.isEmpty)
+        return EventText.shared.withVnDay(e: EventText.shared.withWeekend(e: e, on: weekend && !reminders.isEmpty), on: vnDay && !reminders.isEmpty)
+    }
+
+    private static func clock(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+        return String(format: "%d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
+
+    /// Giữ phần keepExtras không chép (năm kết thúc) mà vẫn lấy hai lựa chọn giỗ ở xa đang chọn trên bảng.
+    private func withChoices(_ e: UserEvent) -> UserEvent {
+        EventText.shared.withVnDay(e: EventText.shared.withWeekend(e: e, on: draft.weekend), on: draft.vnDay)
     }
 
     private var invalid: String? {
@@ -297,7 +320,7 @@ struct EventEditSheet: View {
 
     private var dirty: Bool {
         guard loaded else { return false }
-        if let i = initial { return !EventText.shared.withWeekend(e: EventText.shared.keepExtras(e: draft, from: i), on: draft.weekend).isEqual(i) }
+        if let i = initial { return !withChoices(EventText.shared.keepExtras(e: draft, from: i)).isEqual(i) }
         return !title.isEmpty || !note.isEmpty
     }
 
@@ -306,7 +329,7 @@ struct EventEditSheet: View {
         lunar = t.lunar
         rep = Repeat_(EventText.shared.repeatOfType(t: t))
         reminders = Set(t.reminders.map { Int($0.int32Value) })
-        if t.code != "gio" { eve = false; weekend = false }
+        if t.code != "gio" { eve = false; weekend = false; vnDay = false }
     }
 
     private func load() {
@@ -315,7 +338,7 @@ struct EventEditSheet: View {
             type = e.type; title = e.title; lunar = e.lunar; day = Int(e.day); month = Int(e.month); year = Int(e.year); leap = e.leap
             rep = Repeat_(EventText.shared.repeatOf(e: e))
             reminders = Set(EventText.shared.reminderList(e: e).map { Int($0.int32Value) })
-            remindAt = date(Int(e.remindAt)); eve = e.eve; weekend = e.weekend
+            remindAt = date(Int(e.remindAt)); eve = e.eve; weekend = e.weekend; vnDay = e.vnDay
             if let t = e.timeAt { hasTime = true; timeAt = date(Int(t.int32Value)) }
             note = e.note
         } else {
@@ -336,7 +359,7 @@ struct EventEditSheet: View {
 
     private func save() {
         guard invalid == nil else { return }
-        onSave(EventText.shared.withWeekend(e: EventText.shared.keepExtras(e: draft, from: initial), on: draft.weekend))
+        onSave(withChoices(EventText.shared.keepExtras(e: draft, from: initial)))
         dismiss()
     }
 }

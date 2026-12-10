@@ -84,36 +84,41 @@ struct PickCheckRow: View {
 struct PickDateSheet: View {
     let title: String
     let today: Int32
+    /// Có việc thì lịch tháng chấm xanh / đỏ theo việc đó (theo tuổi [markYear]).
+    var purposeCode: String? = nil
+    var markYear: Int? = nil
+    var action: String = "Xem"
     let onPick: (Int32) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var date = Date()
+    @State private var sel: Int32
+
+    init(title: String, today: Int32, purposeCode: String? = nil, markYear: Int? = nil, action: String = "Xem", onPick: @escaping (Int32) -> Void) {
+        self.title = title; self.today = today; self.purposeCode = purposeCode; self.markYear = markYear; self.action = action; self.onPick = onPick
+        _sel = State(initialValue: today)
+    }
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 12) {
-                DatePicker("", selection: $date, displayedComponents: .date)
-                    .datePickerStyle(.graphical).labelsHidden()
-                    .environment(\.locale, Locale(identifier: "vi_VN"))
-                let jd = jdOf(date)
-                Text(SpecialUi.shared.lunarLine(jd: jd)).font(LAType.secondaryStrong).foregroundColor(LAColor.lunar).padding(.horizontal, 4)
-                Spacer()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    DayPickBody(sel: $sel, purposeCode: purposeCode, markYear: markYear)
+                    Text(SpecialUi.shared.lunarLine(jd: sel)).font(LAType.secondaryStrong).foregroundColor(LAColor.lunar).padding(.horizontal, 4)
+                    Button { let j = sel; dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onPick(j) } } label: {
+                        Text(action).font(LAType.bodyStrong).foregroundColor(.white)
+                            .frame(maxWidth: .infinity, minHeight: 52).background(Capsule().fill(LAColor.accFill))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(16)
             }
-            .padding(16)
+            .background(LAColor.paper.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Xem") { let j = jdOf(date); dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onPick(j) } }
-                }
             }
         }
         .presentationDetents([.large])
-    }
-
-    private func jdOf(_ d: Date) -> Int32 {
-        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: d)
-        return LunarCalendar.shared.jdFromDate(day: Int32(c.day ?? 1), month: Int32(c.month ?? 1), year: Int32(c.year ?? 2026))
     }
 }
 
