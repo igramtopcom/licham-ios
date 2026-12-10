@@ -35,8 +35,19 @@ struct RootView: View {
                 .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
                 .transition(.opacity)
         } else {
-            MainTabView()
+            MainTabView().modifier(BirthdayDupAlert())
         }
+    }
+}
+
+/// "Đã có sinh nhật này": gộp sinh nhật người thân với sự kiện Sinh nhật cùng ngày đã có, hay giữ cả hai.
+private struct BirthdayDupAlert: ViewModifier {
+    @ObservedObject private var fam = FamilyStore.shared
+    func body(content: Content) -> some View {
+        content.alert("Đã có sinh nhật này", isPresented: Binding(get: { fam.dupAsk != nil }, set: { if !$0 { fam.dupAsk = nil } }), presenting: fam.dupAsk) { a in
+            Button("Gộp làm một") { fam.merge(a.m, a.old); fam.dupAsk = nil }
+            Button("Giữ cả hai", role: .cancel) { fam.keep(a.m); fam.dupAsk = nil }
+        } message: { a in Text(Family.shared.dupMessage(old: a.old)) }
     }
 }
 

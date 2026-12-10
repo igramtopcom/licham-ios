@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import LichAmCore
 
 /// Tab Cá nhân (PersonalScreen Android), đợt đầu: thẻ bản mệnh (sơn theo mệnh ngũ hành, ấn con giáp, mệnh, cung phi, tuổi hợp),
@@ -404,6 +405,11 @@ struct EditProfileSheet: View {
     @State private var gender = ProfileStore.shared.genderCode
     @State private var year = ProfileStore.shared.birthYear.map(String.init) ?? ""
     @FocusState private var yearFocus: Bool
+    @State private var askDiscard = false
+    private var dirty: Bool {
+        let p = ProfileStore.shared
+        return name != p.name || gender != p.genderCode || year != (p.birthYear.map(String.init) ?? "")
+    }
 
     var body: some View {
         let y = Int(year) ?? 0
@@ -432,7 +438,7 @@ struct EditProfileSheet: View {
             .navigationTitle("Sửa hồ sơ")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Hủy") { if dirty { askDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Lưu") {
                         let p = ProfileStore.shared
@@ -446,7 +452,12 @@ struct EditProfileSheet: View {
                 }
             }
             .tint(LAColor.acc)
+            .confirmationDialog("Bỏ thay đổi?", isPresented: $askDiscard, titleVisibility: .visible) {
+                Button("Bỏ", role: .destructive) { dismiss() }
+                Button("Tiếp tục sửa", role: .cancel) {}
+            } message: { Text("Những gì bạn vừa nhập sẽ không được lưu.") }
         }
+        .interactiveDismissDisabled(dirty)
         .onAppear { if year.isEmpty { yearFocus = true } }
     }
 }
@@ -488,6 +499,7 @@ private struct PrivacySheet: View {
 /// iPhone không cho app tự đặt tiện ích: hướng dẫn ba bước cho màn hình chính và màn hình khóa, kèm cỡ tiện ích.
 private struct WidgetHelpSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var showMine = SharedStore.showMine
     private let home = [
         "Về màn hình chính, chạm và giữ vào một chỗ trống đến khi các biểu tượng rung.",
         "Chạm Sửa ở góc trên bên trái, chọn Thêm tiện ích.",
@@ -504,6 +516,18 @@ private struct WidgetHelpSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Tờ lịch hôm nay có hai cỡ: nhỏ (ngày dương, ngày âm, ngày tốt) và vừa (thêm giờ tốt, giỗ, sinh nhật sắp tới). Tờ lịch tự đổi sang ngày mới lúc nửa đêm.")
                         .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                    Toggle(isOn: $showMine) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Hiện giỗ, sinh nhật trên widget").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                            Text(showMine ? "Người khác nhìn màn hình cũng thấy" : "Widget chỉ hiện ngày lễ chung").font(LAType.label).foregroundColor(LAColor.ink3)
+                        }
+                    }
+                    .tint(LAColor.accFill)
+                    .padding(16).background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(LAColor.paper))
+                    .onChange(of: showMine) { on in
+                        SharedStore.defaults?.set(on, forKey: SharedStore.showMineKey)
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
                     steps("Màn hình chính", home)
                     steps("Màn hình khóa", lock)
                     Text("Chạm vào tờ lịch để mở Lịch Âm ở ngày hôm nay; ô vừa có giỗ, sinh nhật thì mở thẳng sự kiện đó.").font(LAType.label).foregroundColor(LAColor.ink3)

@@ -108,6 +108,27 @@ object Family {
         } else UserEvent(m.eventId, EventType.SINH_NHAT, title, false, m.dy, m.dm, m.dd, false, Repeat.YEARLY, setOf(0))
     }
 
+    /** Sinh nhật đồng bộ (syncBirthday Android): giữ mốc nhắc, giờ nhắc, ghi chú đã chỉnh ở tab Sự kiện; chỉ cập nhật tên, ngày, lịch. */
+    fun syncedEvent(m: FamilyMember, cur: UserEvent?): UserEvent? =
+        birthdayEvent(m)?.let { b -> cur?.let { b.copy(reminders = it.reminders, remindAt = it.remindAt, timeAt = it.timeAt, note = it.note) } ?: b }
+
+    /** Sự kiện Sinh nhật hằng năm khác đã có cùng ngày (duplicateBirthday Android): lần đầu bật nhắc thì hỏi gộp. */
+    fun duplicate(m: FamilyMember, events: List<UserEvent>): UserEvent? {
+        if (!m.hasDate || !m.remind) return null
+        val l = LunarCalendar.jdToLunar(LunarCalendar.jdFromDate(m.dd, m.dm, m.dy))
+        return events.firstOrNull { e ->
+            e.id != m.eventId && !e.id.startsWith("fam-") && e.type == EventType.SINH_NHAT && e.repeat == Repeat.YEARLY &&
+                if (e.lunar) e.month == l.month && e.day == l.day else e.month == m.dm && e.day == m.dd
+        }
+    }
+
+    /** Gộp sinh nhật cũ vào sinh nhật người thân: giữ cách nhắc, ghi chú của sự kiện cũ (bản cũ do app xóa). */
+    fun merged(m: FamilyMember, old: UserEvent): UserEvent? =
+        birthdayEvent(m)?.let { b -> b.copy(reminders = old.reminders.ifEmpty { b.reminders }, remindAt = old.remindAt, timeAt = old.timeAt, note = old.note) }
+
+    fun dupMessage(old: UserEvent): String =
+        "Tab Sự kiện đã có “${old.title}” cùng ngày (${old.day}/${old.month}${if (old.lunar) " âm" else ""}). Gộp làm một để không bị nhắc hai lần?"
+
     /** "5/3/1990 · 9/2 âm · Có nhắc" hoặc "Sinh năm 1990 · chưa có ngày sinh". */
     fun dateLine(m: FamilyMember): String {
         if (!m.hasDate) return "Sinh năm ${m.year} · chưa có ngày sinh"

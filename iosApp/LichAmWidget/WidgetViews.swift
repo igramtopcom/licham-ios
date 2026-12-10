@@ -14,6 +14,9 @@ enum SharedStore {
     static let group = "group.com.rvn.licham"
     static let eventsKey = "events.raw"
     static var defaults: UserDefaults? { UserDefaults(suiteName: group) }
+    /// "Hiện giỗ, sinh nhật trên widget" (Android Widgets.showMine): tắt thì widget chỉ hiện ngày lễ chung.
+    static let showMineKey = "widget.showMine"
+    static var showMine: Bool { defaults?.object(forKey: showMineKey) as? Bool ?? true }
 }
 
 struct DayEntry: TimelineEntry {
@@ -57,7 +60,7 @@ struct WDay {
     let event: [String]?
 
     init(_ e: DayEntry) {
-        event = HomeExtras.shared.widgetEvent(raw: SharedStore.defaults?.string(forKey: SharedStore.eventsKey), todayJd: e.jd)
+        event = HomeExtras.shared.widgetEvent(raw: SharedStore.showMine ? SharedStore.defaults?.string(forKey: SharedStore.eventsKey) : nil, todayJd: e.jd)
         sheet = HomeSheets.shared.of(jd: e.jd, todayJd: e.jd, hour: e.hour)
         let l = LunarCalendar.shared.jdToLunar(dayNumber: e.jd, timeZone: 7.0)
         lunarMonth = l.month

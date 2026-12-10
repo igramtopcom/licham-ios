@@ -8,6 +8,9 @@ final class FamilyStore: ObservableObject {
     private let d = UserDefaults.standard
     private let key = "profile.family"
     @Published private(set) var members: [FamilyMember] = []
+    /// Lần đầu bật nhắc mà tab Sự kiện đã có sinh nhật trùng ngày: hỏi gộp làm một hay giữ cả hai (rememberBirthdaySync Android).
+    struct DupAsk: Identifiable { let id = UUID(); let m: FamilyMember; let old: UserEvent }
+    @Published var dupAsk: DupAsk?
 
     private init() {
         members = Family.shared.read(raw: d.string(forKey: key))
@@ -57,10 +60,28 @@ final class FamilyStore: ObservableObject {
         d.set(raw, forKey: key)
     }
 
-    /// Giữ sự kiện Sinh nhật đi kèm cho khớp: bật nhắc và có ngày thì lưu; không thì xóa.
+    /// Giữ sự kiện Sinh nhật đi kèm cho khớp: bật nhắc và có ngày thì lưu (giữ mốc nhắc, giờ nhắc, ghi chú đã chỉnh); không thì xóa.
     private func syncBirthday(_ m: FamilyMember) {
-        if let e = Family.shared.birthdayEvent(m: m) { EventStore.shared.save(e) }
+        let cur = EventStore.shared.event(id: m.eventId)
+        if cur == nil, let old = Family.shared.duplicate(m: m, events: EventStore.shared.events) {
+            // Đợi tờ sửa đóng hẳn rồi mới hỏi (hai bảng cùng hiện thì bảng sau không lên).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.dupAsk = DupAsk(m: m, old: old) }
+            return
+        }
+        keep(m)
+    }
+
+    /// "Giữ cả hai": sinh nhật người thân thành sự kiện riêng.
+    func keep(_ m: FamilyMember) {
+        if let e = Family.shared.syncedEvent(m: m, cur: EventStore.shared.event(id: m.eventId)) { EventStore.shared.save(e) }
         else if EventStore.shared.event(id: m.eventId) != nil { EventStore.shared.delete(id: m.eventId) }
+    }
+
+    /// "Gộp làm một": bỏ sự kiện cũ, giữ cách nhắc và ghi chú của nó cho sinh nhật người thân.
+    func merge(_ m: FamilyMember, _ old: UserEvent) {
+        guard let e = Family.shared.merged(m: m, old: old) else { return }
+        EventStore.shared.delete(id: old.id)
+        EventStore.shared.save(e)
     }
 }
 
@@ -341,6 +362,11 @@ struct MemberSheet: View {
     @State private var remind = true
     @State private var remindLunar = true
     @State private var loaded = false
+    /// Ảnh chụp lúc mở tờ: khác đi là đã sửa, vuốt xuống hay Hủy thì hỏi "Bỏ thay đổi?" (FormSheet Android).
+    @State private var base = ""
+    @State private var askDiscard = false
+    private var sig: String { "\(relation)|\(name)|\(gender)|\(yearText)|\(full)|\(date.timeIntervalSince1970)|\(remind)|\(remindLunar)" }
+    private var dirty: Bool { loaded && sig != base }
 
     private var relGender: Int { relation.isEmpty ? -1 : Int(Family.shared.relation(code: relation).gender) }
     private var parts: (Int, Int, Int) {
@@ -409,12 +435,17 @@ struct MemberSheet: View {
             .navigationTitle(initial == nil ? "Thêm người thân" : "Sửa người thân")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Hủy") { if dirty { askDiscard = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) { Button("Lưu") { save() }.fontWeight(.bold).disabled(hint != nil) }
                 ToolbarItem(placement: .bottomBar) { if let hint { Text(hint).font(LAType.label).foregroundColor(LAColor.ink3) } }
             }
             .tint(LAColor.acc)
+            .confirmationDialog("Bỏ thay đổi?", isPresented: $askDiscard, titleVisibility: .visible) {
+                Button("Bỏ", role: .destructive) { dismiss() }
+                Button("Tiếp tục sửa", role: .cancel) {}
+            } message: { Text("Những gì bạn vừa nhập sẽ không được lưu.") }
         }
+        .interactiveDismissDisabled(dirty)
         .onAppear(perform: load)
     }
 
@@ -426,10 +457,11 @@ struct MemberSheet: View {
     private func load() {
         guard !loaded else { return }
         loaded = true
-        guard let m = initial else { return }
+        guard let m = initial else { base = sig; return }
         relation = m.relation; name = m.name; gender = Int(m.gender); yearText = String(m.year)
         full = m.hasDate; remind = m.hasDate ? m.remind : true; remindLunar = m.remindLunar
         if m.hasDate, let d = Calendar.current.date(from: DateComponents(year: Int(m.dy), month: Int(m.dm), day: Int(m.dd))) { date = d }
+        base = sig
     }
 
     private func save() {
