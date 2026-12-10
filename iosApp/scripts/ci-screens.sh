@@ -152,6 +152,21 @@ xshot loban-bad light large 2026-12-09 10 -qa_tab 2 -qa_loban 1 -loban.tab 0 -lo
 xshot loban-altar dark large 2026-12-09 10 -qa_tab 2 -qa_loban 1 -loban.tab 2 -loban.dim 0 -loban.altarW 170
 xshot loban-common light large 2026-12-09 10 -qa_tab 2 -qa_loban 1 -loban.tab 1 -loban.solidDim 0 -loban.solid 197 -qa_loban_at common
 xshot loban-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_loban 1 -loban.tab 0 -loban.door 81
+xshot tuoi-empty light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m
+xshot tuoi-pair light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992
+xshot tuoi-years light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992 -qa_tuoi_at years
+xshot tuoi-talk dark large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992 -qa_tuoi_at talk
+xshot tuoi-sheet light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992 -qa_tuoi_sheet 2
+xshot tuoi-bed light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992 -qa_tuoi_bed 1
+xshot tuoi-biz light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.business 1 -tuoi.bYear 1985 -tuoi.bMale 0
+xshot tuoi-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992
+xshot xong-main light large 2026-12-09 10 -qa_tab 2 -qa_xong 1 -qa_birth 1989 -qa_gender m -qa_family demo
+xshot xong-avoid light large 2026-12-09 10 -qa_tab 2 -qa_xong 1 -qa_birth 1989 -qa_gender m -qa_family demo -qa_xong_at avoid
+xshot xong-time dark large 2026-12-09 10 -qa_tab 2 -qa_xong 1 -qa_birth 1989 -qa_gender m -qa_xong_at time -qa_xong_tips 1
+xshot xong-guest light large 2026-12-09 10 -qa_tab 2 -qa_xong 1 -qa_birth 1989 -qa_gender m -qa_xong_guest 1996
+xshot xong-band light large 2026-12-09 10 -qa_tab 2 -qa_xong 1 -qa_birth 1989 -qa_gender m -qa_xong_band 1
+xshot xong-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_xong 1 -qa_birth 1989 -qa_gender m
+xshot xong-empty light large 2026-12-09 10 -qa_tab 2 -qa_xong 1
 xshot laban-measure light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_compass_tab measure
 xshot laban-match light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_birth 1990 -qa_gender m
 xshot laban-eight light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 100 -qa_birth 1990 -qa_gender m -qa_compass_at eight

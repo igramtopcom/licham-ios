@@ -75,6 +75,8 @@ struct UtilitiesView: View {
                 else if code == "convert" { ConvertView() }
                 else if code == "loban" { LoBanView() }
                 else if code == "laban" { CompassView() }
+                else if code == "xemtuoi" { XemTuoiView() }
+                else if code == "xongdat" { XongDatView() }
                 else if code == "laban:house" { CompassView(start: "measure", returnsHouse: true) }
                 else if code.hasPrefix("laban:") { CompassView(start: String(code.dropFirst(6))) }
                 else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
@@ -116,6 +118,8 @@ struct UtilitiesView: View {
         if let h = UserDefaults.standard.string(forKey: "qa_huong"), !h.isEmpty { return ["huong:" + h] }
         if UserDefaults.standard.string(forKey: "qa_loban") == "1" { return ["loban"] }
         if UserDefaults.standard.string(forKey: "qa_laban") == "1" { return ["laban"] }
+        if UserDefaults.standard.string(forKey: "qa_tuoi") == "1" { return ["xemtuoi"] }
+        if UserDefaults.standard.string(forKey: "qa_xong") == "1" { return ["xongdat"] }
         if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
             return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
         }
@@ -482,7 +486,7 @@ struct UtilitiesView: View {
             cell("vankhan", .thoCung, .flat("VanKhan"), "Văn khấn", desc: "Bài khấn rằm, mùng một, giỗ, Tết, nhập trạch…", .route("vk")),
             cell("gio", .thoCung, .flat("Gio"), "Ngày giỗ", .tab(1)),
             cell("CUNG_SAO_GIAI_HAN", .thoCung, HubIcon.purpose("CUNG_SAO_GIAI_HAN"), "Cúng sao\ngiải hạn", .route("CUNG_SAO_GIAI_HAN")),
-            soon("xongdat", .thoCung, .flat("XongDat"), "Tuổi xông đất"),
+            cell("xongdat", .thoCung, .flat("XongDat"), "Tuổi xông đất", .route("xongdat")),
             soon("sotet", .thoCung, .flat("SoTet"), "Sổ Tết"),
         ]
         let tyYear = HubSearch.tuViYear(today)
@@ -502,7 +506,7 @@ struct UtilitiesView: View {
             cell("loban", .phongThuy, .flat("Thuoc"), "Thước Lỗ Ban", .route("loban")),
         ]
         c.giaDinh = [
-            soon("xemtuoi", .giaDinh, .flat("TuoiHop"), "Xem tuổi hợp"),
+            cell("xemtuoi", .giaDinh, .flat("TuoiHop"), "Xem tuổi hợp", .route("xemtuoi")),
             soon("datten", .giaDinh, .flat("DatTen"), "Đặt tên\ncho con"),
         ]
         c.chiem = [
@@ -704,11 +708,11 @@ enum HubSearch {
         Tool(key: "loban", title: "Thước Lỗ Ban", place: "Phong thủy · cửa, bếp, bàn thờ", icon: .flat("Thuoc"), tone: .phongThuy,
              keywords: ["lỗ ban", "thước", "kích thước", "cửa đẹp", "thông thủy", "phủ bì"], route: "loban"),
         Tool(key: "xemtuoi", title: "Xem tuổi hợp", place: "Gia đình · cặp đôi, làm ăn", icon: .flat("TuoiHop"), tone: .giaDinh,
-             keywords: ["xem tuổi", "tuổi hợp nhau", "hợp tuổi", "tuổi vợ chồng", "người yêu", "cặp đôi", "làm ăn", "hợp tác"], route: nil),
+             keywords: ["xem tuổi", "tuổi hợp nhau", "hợp tuổi", "tuổi vợ chồng", "người yêu", "cặp đôi", "làm ăn", "hợp tác"], route: "xemtuoi"),
         Tool(key: "datten", title: "Đặt tên cho con", place: "Gia đình · gợi ý tên hợp mệnh", icon: .flat("DatTen"), tone: .giaDinh,
              keywords: ["đặt tên", "tên con", "tên cho bé", "kỵ húy", "phạm húy", "tên hay", "xem tên"], route: nil),
         Tool(key: "xongdat", title: "Chọn tuổi xông đất", place: "Thờ cúng · Tết, mùng 1", icon: .flat("XongDat"), tone: .thoCung,
-             keywords: ["xông đất", "xông nhà", "đạp đất", "mở hàng tết", "tuổi xông đất", "tết"], route: nil),
+             keywords: ["xông đất", "xông nhà", "đạp đất", "mở hàng tết", "tuổi xông đất", "tết"], route: "xongdat"),
         Tool(key: "sotet", title: "Sổ Tết", place: "Thờ cúng · việc Tết theo phong tục", icon: .flat("SoTet"), tone: .thoCung,
              keywords: ["sổ tết", "việc tết", "tết", "dọn nhà", "tảo mộ"], route: nil),
         Tool(key: "gieoque", title: "Gieo quẻ", place: "Tử vi · rút quẻ, gieo đồng xu Kinh Dịch", icon: .flat("GieoQue"), tone: .dong,
