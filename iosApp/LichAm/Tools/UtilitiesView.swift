@@ -5,8 +5,8 @@ import LichAmCore
 /// "Hôm nay" (bốn ô kèm thông tin của hôm nay) · Bạn hay dùng · sáu nhóm Xem ngày, Thờ cúng, Tử vi, Phong thủy, Gia đình,
 /// Chiêm tinh · Hỏi Thầy. Công cụ chưa có trên iPhone hiện mờ "Sắp có", vẫn tìm ra nhưng không bấm được.
 ///
-/// "Hôm nay" bên Android là Tử vi, 12 cung, Gieo quẻ, Văn khấn; ba công cụ đầu chưa có trên iPhone nên tạm thay bằng
-/// Xuất hành, Xem một ngày, Đổi ngày (đều chạy được), Văn khấn lên đầu từ hôm trước ngày lễ khấn như Android.
+/// "Hôm nay" như Android: Tử vi hôm nay, 12 cung, Gieo quẻ, Văn khấn (Văn khấn lên đầu từ hôm trước ngày lễ khấn); dịp Tết
+/// (15 tháng Chạp đến rằm tháng Giêng) sáu ô: Tuổi xông đất hoặc Cúng sao giải hạn, Tử vi năm, 12 cung, Gieo quẻ, Tử vi, Văn khấn.
 struct UtilitiesView: View {
     @State private var all = UserDefaults.standard.string(forKey: "qa_tools") == "all"
     @State private var path: [String] = UtilitiesView.qaPath()
@@ -16,7 +16,7 @@ struct UtilitiesView: View {
     @State private var selected = 0
     @State private var viewportH: CGFloat = 700
     @State private var useVersion = 0
-    @State private var dayLine: (String, String)?
+    @ObservedObject private var profile = ProfileStore.shared
     @State private var scrolled = false
     @State private var soonName: String?
     @Environment(\.colorScheme) private var scheme
@@ -79,6 +79,10 @@ struct UtilitiesView: View {
                 else if code == "xongdat" { XongDatView() }
                 else if code == "sotet" { SoTetView() }
                 else if code == "gieoque" { GieoQueView() }
+                else if code == "tuvi" { TuViView() }
+                else if code == "tuvinam" { TuViNamView() }
+                else if code == "cunghd" { ZodiacView() }
+                else if code == "thanso" { ThanSoView() }
                 else if code == "laban:house" { CompassView(start: "measure", returnsHouse: true) }
                 else if code.hasPrefix("laban:") { CompassView(start: String(code.dropFirst(6))) }
                 else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
@@ -91,10 +95,6 @@ struct UtilitiesView: View {
                     checking = false
                     path.append("day:\(jd)")
                 }
-            }
-            .task(id: today) {
-                let t = today
-                dayLine = (HubText.shared.dayGrade(jd: t), HubText.shared.dayHours(jd: t, hour: AppZone.hour()))
             }
             .alert(soonName.map { "\($0) sắp có trên iPhone" } ?? "", isPresented: Binding(get: { soonName != nil }, set: { if !$0 { soonName = nil } })) {
                 Button("Đã hiểu", role: .cancel) {}
@@ -124,6 +124,10 @@ struct UtilitiesView: View {
         if UserDefaults.standard.string(forKey: "qa_xong") == "1" { return ["xongdat"] }
         if UserDefaults.standard.string(forKey: "qa_sotet") == "1" { return ["sotet"] }
         if UserDefaults.standard.string(forKey: "qa_gq") == "1" { return ["gieoque"] }
+        if UserDefaults.standard.string(forKey: "qa_tuvi") == "1" { return ["tuvi"] }
+        if UserDefaults.standard.string(forKey: "qa_tvn") == "1" { return ["tuvinam"] }
+        if UserDefaults.standard.string(forKey: "qa_zd") == "1" { return ["cunghd"] }
+        if UserDefaults.standard.string(forKey: "qa_ts") == "1" { return ["thanso"] }
         if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
             return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
         }
@@ -377,15 +381,47 @@ struct UtilitiesView: View {
     private var todayGrid: some View {
         let le = HubText.shared.nextLe(today: today)
         let t = today
+        let l = LunarCalendar.shared.jdToLunar(dayNumber: t, timeZone: 7.0)
+        let tet = (l.month == 12 && l.day >= 15) || (l.month == 1 && !l.isLeap && l.day <= 15)
+        let tyYear = HubSearch.tuViYear(t)
+        let birth = profile.birthYear
         let vk = FeaturedTile(tone: .thoCung, icon: .flat("VanKhan"), title: "Văn khấn", live: le.name, sub: le.line) { run(.route("vk"), key: "vankhan") }
-        let day = FeaturedTile(tone: .ngay, icon: .flat("SoiNgay"), title: "Ngày tốt xấu", live: dayLine?.0 ?? "Ngày hôm nay",
-                               sub: dayLine?.1 ?? "") { run(.route("day:\(t)"), key: "ngay-homnay") }
-        let travel = FeaturedTile(tone: .ngay, icon: .flat("XuatHanh"), title: "Xuất hành", live: HubText.shared.hyThan(jd: t),
-                                  sub: HubText.shared.taiThan(jd: t)) { run(.route("day:\(t)"), key: "xuathanh-homnay") }
-        let convert = FeaturedTile(tone: .ngay, icon: .flat("AmDuong"), title: "Đổi ngày âm dương", live: HubText.shared.lunarToday(jd: t),
-                                   sub: "Ngày giỗ các năm tới") { run(.route("convert"), key: "convert") }
-        // Như Android 29/11/2026: Ngày tốt xấu, Xuất hành, Văn khấn, ô thứ tư (Gieo quẻ bên Android, chưa có trên iPhone: Đổi ngày).
-        let tiles: [FeaturedTile] = le.days <= 1 ? [vk, day, travel, convert] : [day, travel, vk, convert]
+        let tuvi = FeaturedTile(tone: .dong, icon: .flat("BanTin"), title: "Tử vi hôm nay",
+                                live: birth.map { TuViUi.shared.tileTitle(year: Int32($0), today: t) } ?? "Bạn tuổi gì?",
+                                sub: birth.map { TuViUi.shared.tileSub(year: Int32($0), today: t, hour: AppZone.hour()) } ?? HubText.shared.hyThan(jd: t)) { run(.route("tuvi"), key: "tuvi") }
+        // Cùng mốc 12 giờ trưa với màn 12 cung: câu trên ô không đổi giữa ngày.
+        let myJd = UserDefaults.standard.integer(forKey: "zodiac.myJd")
+        let sign: Sign? = myJd > 0 ? ZodiacUi.shared.signForJd(jd: Int32(myJd)) : nil
+        let zodiac = FeaturedTile(tone: .chiem, icon: .flat("HoangDao"), title: "12 cung hoàng đạo",
+                                  live: sign.map { ZodiacUi.shared.name(s: $0) } ?? "Cung của bạn là gì?",
+                                  sub: sign.map { ZodiacUi.shared.daily(sun: $0, jd: t, natal: nil).headline } ?? "Chọn ngày sinh để xem") { run(.route("cunghd"), key: "cunghd") }
+        let gq = GQStore.shared
+        let hex = (gq.today(0, t) ?? gq.today(1, t))?.hex ?? 0
+        let que = FeaturedTile(tone: .dong, icon: .flat("GieoQue"), title: "Gieo quẻ", live: GieoQueUi.shared.liveLine(hex: Int32(hex), g: gq.garden(t)),
+                               sub: "Một quẻ mỗi ngày") { run(.route("gieoque"), key: "gieoque") }
+        var tiles: [FeaturedTile]
+        if tet {
+            // Dịp Tết (15 tháng Chạp đến rằm tháng Giêng) như Android: Tuổi xông đất (từ mùng 4 là Cúng sao giải hạn), Tử vi năm…
+            // Lá số tử vi chưa có trên iPhone nên ô thứ ba tạm là 12 cung.
+            let first: FeaturedTile
+            if l.month == 1 && l.day >= 4 {
+                let d = 15 - Int(l.day)
+                first = FeaturedTile(tone: .thoCung, icon: HubIcon.purpose("CUNG_SAO_GIAI_HAN"), title: "Cúng sao giải hạn",
+                                     live: "Rằm tháng Giêng" + (d == 0 ? " · hôm nay" : " · còn \(d) ngày"), sub: "Chọn ngày dâng sao đầu năm") {
+                    run(.route("CUNG_SAO_GIAI_HAN"), key: "CUNG_SAO_GIAI_HAN")
+                }
+            } else {
+                let next = Holidays.shared.nextTet(jd: t)
+                let live = l.month == 1 ? "Mùng \(l.day) Tết" : "Tết \(TuViUi.shared.canChiYear(y: Int32(tyYear))) còn \(next.jd - t) ngày"
+                first = FeaturedTile(tone: .thoCung, icon: .flat("XongDat"), title: "Tuổi xông đất", live: live, sub: "Chọn tuổi hợp gia chủ") { run(.route("xongdat"), key: "xongdat") }
+            }
+            let nam = FeaturedTile(tone: .dong, icon: .flat("TuViNam"), title: "Tử vi năm \(tyYear)",
+                                   live: birth.map { "Tuổi \(TuViUi.shared.canChiYear(y: Int32($0))) · năm \(TuViUi.shared.canChiYear(y: Int32(tyYear)))" } ?? "Bạn tuổi gì?",
+                                   sub: "Sao chiếu mệnh, việc lớn, mười hai tháng") { run(.route("tuvinam"), key: "tuvinam") }
+            tiles = [first, nam, zodiac, que, tuvi, vk]
+        } else {
+            tiles = le.days <= 1 ? [vk, tuvi, zodiac, que] : [tuvi, zodiac, que, vk]
+        }
         return VStack(alignment: .leading, spacing: 10) {
             Text("Hôm nay").font(LAType.emphasis).foregroundColor(LAColor.ink).padding(.horizontal, 20)
                 .accessibilityAddTraits(.isHeader)
@@ -393,7 +429,7 @@ struct UtilitiesView: View {
                 VStack(spacing: 10) { ForEach(0..<tiles.count, id: \.self) { tiles[$0] } }.padding(.horizontal, 16)
             } else {
                 VStack(spacing: 10) {
-                    ForEach([0, 2], id: \.self) { i in
+                    ForEach(Array(stride(from: 0, to: tiles.count, by: 2)), id: \.self) { i in
                         HStack(alignment: .top, spacing: 10) { tiles[i]; tiles[i + 1] }.fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -495,10 +531,10 @@ struct UtilitiesView: View {
         ]
         let tyYear = HubSearch.tuViYear(today)
         c.dong = [
-            soon("tuvi", .dong, .flat("BanTin"), "Tử vi\nhôm nay"),
+            cell("tuvi", .dong, .flat("BanTin"), "Tử vi\nhôm nay", .route("tuvi")),
             soon("laso", .dong, .flat("LaSo"), "Lá số\ntử vi"),
             cell("gieoque", .dong, .flat("GieoQue"), "Gieo quẻ", .route("gieoque")),
-            soon("tuvinam", .dong, .flat("TuViNam"), "Tử vi\nnăm \(tyYear)"),
+            cell("tuvinam", .dong, .flat("TuViNam"), "Tử vi\nnăm \(tyYear)", .route("tuvinam")),
         ]
         c.phongThuy = [
             cell("h-nha", .phongThuy, .flat("HuongNha"), "Hướng nhà", .route("huong:nha")),
@@ -515,8 +551,8 @@ struct UtilitiesView: View {
         ]
         c.chiem = [
             soon("bandosao", .chiem, .flat("BanDoSao"), "Bản đồ\nsao"),
-            soon("cunghd", .chiem, .flat("HoangDao"), "12 cung\nhoàng đạo"),
-            soon("thanso", .chiem, .flat("ThanSo"), "Thần số học"),
+            cell("cunghd", .chiem, .flat("HoangDao"), "12 cung\nhoàng đạo", .route("cunghd")),
+            cell("thanso", .chiem, .flat("ThanSo"), "Thần số học", .route("thanso")),
             soon("tarot", .chiem, .flat("Tarot"), "Tarot"),
         ]
         return c
@@ -525,7 +561,7 @@ struct UtilitiesView: View {
     /// Bạn hay dùng: tối đa 4 công cụ mở nhiều nhất (chỉ đếm trên máy), trừ công cụ đã có ô ở "Hôm nay".
     private func favorites(_ c: Cells) -> [HubCell] {
         _ = useVersion
-        let featured: Set<String> = ["vankhan", "convert"]
+        let featured: Set<String> = ["vankhan", "tuvi", "cunghd", "gieoque"]
         let d = UserDefaults.standard
         var seen = Set<String>()
         return c.all.filter { !$0.soon && !featured.contains($0.key) }
@@ -724,16 +760,16 @@ enum HubSearch {
         Tool(key: "laso", title: "Lá số tử vi", place: "Tử vi · lập lá số, 12 cung, đại vận", icon: .flat("LaSo"), tone: .dong,
              keywords: ["lá số", "tử vi trọn đời", "an sao", "đại vận", "cung mệnh"], route: nil),
         Tool(key: "tuvinam", title: "Tử vi năm", place: "Tử vi · sao chiếu mệnh, hạn năm, Tam tai, Thái Tuế", icon: .flat("TuViNam"), tone: .dong,
-             keywords: ["tử vi năm", "sao chiếu mệnh", "sao hạn", "hạn năm", "vận hạn", "tam tai", "thái tuế", "kim lâu", "hoang ốc", "tuổi làm nhà"], route: nil),
+             keywords: ["tử vi năm", "sao chiếu mệnh", "sao hạn", "hạn năm", "vận hạn", "tam tai", "thái tuế", "kim lâu", "hoang ốc", "tuổi làm nhà"], route: "tuvinam"),
         Tool(key: "tuvi", title: "Tử vi hôm nay", place: "Tử vi · luận ngày theo tuổi", icon: .flat("BanTin"), tone: .dong,
-             keywords: ["tử vi hôm nay", "tử vi hằng ngày", "tử vi ngày", "tử vi theo tuổi", "con giáp", "màu hợp", "quý nhân"], route: nil),
+             keywords: ["tử vi hôm nay", "tử vi hằng ngày", "tử vi ngày", "tử vi theo tuổi", "con giáp", "màu hợp", "quý nhân"], route: "tuvi"),
         Tool(key: "bandosao", title: "Bản đồ sao", place: "Chiêm tinh · bầu trời lúc bạn chào đời", icon: .flat("BanDoSao"), tone: .chiem,
              keywords: ["bản đồ sao", "natal chart", "birth chart", "cung mọc", "chiêm tinh", "12 nhà"], route: nil),
         Tool(key: "cunghd", title: "12 cung hoàng đạo", place: "Chiêm tinh · cung của bạn, hôm nay", icon: .flat("HoangDao"), tone: .chiem,
              keywords: ["cung hoàng đạo", "12 cung", "horoscope", "zodiac", "bạch dương", "kim ngưu", "song tử", "cự giải", "sư tử", "xử nữ",
-                        "thiên bình", "thiên yết", "bọ cạp", "nhân mã", "ma kết", "bảo bình", "song ngư"], route: nil),
+                        "thiên bình", "thiên yết", "bọ cạp", "nhân mã", "ma kết", "bảo bình", "song ngư"], route: "cunghd"),
         Tool(key: "thanso", title: "Thần số học", place: "Chiêm tinh · số chủ đạo, năm cá nhân", icon: .flat("ThanSo"), tone: .chiem,
-             keywords: ["thần số học", "số chủ đạo", "nhân số học", "năm cá nhân", "pitago", "pythagoras"], route: nil),
+             keywords: ["thần số học", "số chủ đạo", "nhân số học", "năm cá nhân", "pitago", "pythagoras"], route: "thanso"),
         Tool(key: "tarot", title: "Tarot", place: "Chiêm tinh · lá hôm nay, trải bài chiêm nghiệm", icon: .flat("Tarot"), tone: .chiem,
              keywords: ["tarot", "bói bài", "lá bài hôm nay", "trải bài", "rút bài"], route: nil),
         Tool(key: "thay", title: "Hỏi Thầy Lão Đại", place: "Hỏi chuyện ngày giờ, tuổi tác, phong tục", icon: .flat("HoiThay"), tone: .ngay,

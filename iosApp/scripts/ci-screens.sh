@@ -183,6 +183,29 @@ xshot gq-res-xu dark large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_garden 3 -qa_gq_
 xshot gq-garden light large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_garden 23 -qa_gq_sub garden
 xshot gq-album light large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_garden 5 -qa_gq_sub album
 xshot gq-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_gq_method 1 -qa_garden 3 -qa_gq_sums 7896
+xshot tuvi-main light large 2026-12-09 10 -qa_tab 2 -qa_tuvi 1 -qa_birth 1989 -qa_gender m
+xshot tuvi-dark dark large 2026-12-09 14 -qa_tab 2 -qa_tuvi 1 -qa_birth 1962 -qa_gender f -qa_tuvi_day 2
+xshot tuvi-empty light large 2026-12-09 10 -qa_tab 2 -qa_tuvi 1
+xshot tuvi-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_tuvi 1 -qa_birth 1989 -qa_gender m
+xshot tvn-main light large 2026-12-09 10 -qa_tab 2 -qa_tvn 1 -qa_birth 1989 -qa_gender m
+xshot tvn-family light large 2026-12-09 10 -qa_tab 2 -qa_tvn 1 -qa_birth 1989 -qa_gender m -qa_family demo
+xshot tvn-why dark large 2026-12-09 10 -qa_tab 2 -qa_tvn 1 -qa_birth 1990 -qa_gender f -qa_tvn_why 1 -qa_tvn_year 2026
+xshot tvn-gender light large 2026-12-09 10 -qa_tab 2 -qa_tvn 1 -qa_birth 1989
+xshot zd-main light large 2026-12-09 10 -qa_tab 2 -qa_zd 1 -qa_zd_date 1989-08-15 -qa_zd_tomorrow 0
+xshot zd-cusp dark large 2026-12-09 20 -qa_tab 2 -qa_zd 1 -qa_zd_date 1990-04-20
+xshot zd-grid light large 2026-12-09 10 -qa_tab 2 -qa_zd 1 -qa_zd_date 1989-08-15 -qa_zd_mode grid
+xshot zd-compat light large 2026-12-09 10 -qa_tab 2 -qa_zd 1 -qa_zd_date 1989-08-15 -qa_zd_mode compat -qa_family demo
+xshot zd-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_zd 1 -qa_zd_date 1989-08-15 -qa_zd_tomorrow 0
+xshot zd-empty light large 2026-12-09 10 -qa_tab 2 -qa_zd 1 -qa_zd_date none
+xshot ts-input light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_family demo
+xshot ts-free light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990"
+xshot ts-full light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus
+xshot ts-pair dark large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_ts_pair "Trần Thị Lan|2|9|1992|thuong"
+xshot ts-pair-full light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_ts_pair "Trần Thị Lan|2|9|1992|thuong" -qa_plus plus
+xshot ts-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990"
+xshot ts-core light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus -qa_ts_at core
+xshot ts-chart dark large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus -qa_ts_at chart
+xshot ts-pin light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus -qa_ts_at pin
 xshot laban-measure light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_compass_tab measure
 xshot laban-match light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_birth 1990 -qa_gender m
 xshot laban-eight light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 100 -qa_birth 1990 -qa_gender m -qa_compass_at eight

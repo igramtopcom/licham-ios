@@ -493,7 +493,7 @@ private struct GQFlyStick: View, Animatable {
         GQStickCard(number: hex, name: h.name, lines: hexLines(hex))
             .scaleEffect(0.6 + 0.4 * p)
             .rotationEffect(.degrees((1 - p) * -28))
-            .offset(x: (1 - p) * -90, y: (1 - p) * 30 - CGFloat(sin(.pi * p)) * 70)
+            .offset(x: CGFloat((1 - p) * -90), y: CGFloat((1 - p) * 30 - sin(Double.pi * p) * 70))
             .opacity(min(1, p * 3))
     }
 }
