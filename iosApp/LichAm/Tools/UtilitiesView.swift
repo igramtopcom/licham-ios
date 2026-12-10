@@ -78,6 +78,7 @@ struct UtilitiesView: View {
                 else if code == "xemtuoi" { XemTuoiView() }
                 else if code == "xongdat" { XongDatView() }
                 else if code == "sotet" { SoTetView() }
+                else if code == "gieoque" { GieoQueView() }
                 else if code == "laban:house" { CompassView(start: "measure", returnsHouse: true) }
                 else if code.hasPrefix("laban:") { CompassView(start: String(code.dropFirst(6))) }
                 else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
@@ -122,6 +123,7 @@ struct UtilitiesView: View {
         if UserDefaults.standard.string(forKey: "qa_tuoi") == "1" { return ["xemtuoi"] }
         if UserDefaults.standard.string(forKey: "qa_xong") == "1" { return ["xongdat"] }
         if UserDefaults.standard.string(forKey: "qa_sotet") == "1" { return ["sotet"] }
+        if UserDefaults.standard.string(forKey: "qa_gq") == "1" { return ["gieoque"] }
         if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
             return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
         }
@@ -495,7 +497,7 @@ struct UtilitiesView: View {
         c.dong = [
             soon("tuvi", .dong, .flat("BanTin"), "Tử vi\nhôm nay"),
             soon("laso", .dong, .flat("LaSo"), "Lá số\ntử vi"),
-            soon("gieoque", .dong, .flat("GieoQue"), "Gieo quẻ"),
+            cell("gieoque", .dong, .flat("GieoQue"), "Gieo quẻ", .route("gieoque")),
             soon("tuvinam", .dong, .flat("TuViNam"), "Tử vi\nnăm \(tyYear)"),
         ]
         c.phongThuy = [
@@ -718,7 +720,7 @@ enum HubSearch {
         Tool(key: "sotet", title: "Sổ Tết", place: "Thờ cúng · việc Tết theo phong tục", icon: .flat("SoTet"), tone: .thoCung,
              keywords: ["sổ tết", "việc tết", "tết", "dọn nhà", "tảo mộ"], route: "sotet"),
         Tool(key: "gieoque", title: "Gieo quẻ", place: "Tử vi · rút quẻ, gieo đồng xu Kinh Dịch", icon: .flat("GieoQue"), tone: .dong,
-             keywords: ["gieo quẻ", "quẻ", "xin quẻ", "rút quẻ", "xin xăm", "kinh dịch", "đồng xu"], route: nil),
+             keywords: ["gieo quẻ", "quẻ", "xin quẻ", "rút quẻ", "xin xăm", "kinh dịch", "đồng xu"], route: "gieoque"),
         Tool(key: "laso", title: "Lá số tử vi", place: "Tử vi · lập lá số, 12 cung, đại vận", icon: .flat("LaSo"), tone: .dong,
              keywords: ["lá số", "tử vi trọn đời", "an sao", "đại vận", "cung mệnh"], route: nil),
         Tool(key: "tuvinam", title: "Tử vi năm", place: "Tử vi · sao chiếu mệnh, hạn năm, Tam tai, Thái Tuế", icon: .flat("TuViNam"), tone: .dong,

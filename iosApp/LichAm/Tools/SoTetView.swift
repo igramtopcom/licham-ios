@@ -170,13 +170,14 @@ struct SoTetView: View {
         .toolbar(.hidden, for: .navigationBar)
         .sheet(item: $prayer) { r in PrayerSheet(id: r.id, jd: r.jd, tab: 0) }
         .navigationDestination(isPresented: $going) { destination }
-        .alert("Xin quẻ sắp có trên iPhone", isPresented: $soon) { Button("Đã hiểu", role: .cancel) {} } message: {
+        .alert("Công cụ này sắp có trên iPhone", isPresented: $soon) { Button("Đã hiểu", role: .cancel) {} } message: {
             Text("Công cụ này đã có trên Android và đang được làm cho iPhone.")
         }
     }
 
     @ViewBuilder private var destination: some View {
         if route == "xongdat" { XongDatView() }
+        else if route == "gieoque" { GieoQueView() }
         else if route.hasPrefix("day:"), let jd = Int32(route.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
         else if route.hasPrefix("pick:") { PickDaysView(purpose: Purpose.companion.ofCode(code: String(route.dropFirst(5)))) }
         else { EmptyView() }
@@ -382,7 +383,7 @@ struct SoTetView: View {
         switch l.kind {
         case 0: prayer = VkOpen(id: l.code, jd: t.day)
         case 1: go("pick:" + l.code)
-        default: if l.code == "xongdat" { go("xongdat") } else { soon = true }
+        default: if l.code == "xongdat" || l.code == "gieoque" { go(l.code) } else { soon = true }
         }
     }
 

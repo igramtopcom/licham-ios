@@ -174,6 +174,15 @@ xshot sotet-tet dark large 2027-02-07 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -q
 xshot sotet-an dark large 2027-02-07 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -qa_sotet_at s1
 xshot sotet-hidden light large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -tetbook.hidden.2027 '(mohang,thantai)' -qa_sotet_at hidden
 xshot sotet-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m
+xshot gq-rut light large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_gq_method 0 -qa_garden 3
+xshot gq-keo light large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_gq_method 0 -qa_garden 3 -qa_gq_drawn 12
+xshot gq-xu light large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_gq_method 1 -qa_garden 3 -qa_gq_sums 78968
+xshot gq-rut-dark dark large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_gq_method 0 -qa_garden 6
+xshot gq-res-rut light large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_garden 3 -qa_gq_open rut:12:2
+xshot gq-res-xu dark large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_garden 3 -qa_gq_open xu:789687:1
+xshot gq-garden light large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_garden 23 -qa_gq_sub garden
+xshot gq-album light large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_garden 5 -qa_gq_sub album
+xshot gq-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_gq_method 1 -qa_garden 3 -qa_gq_sums 7896
 xshot laban-measure light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_compass_tab measure
 xshot laban-match light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_birth 1990 -qa_gender m
 xshot laban-eight light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 100 -qa_birth 1990 -qa_gender m -qa_compass_at eight
