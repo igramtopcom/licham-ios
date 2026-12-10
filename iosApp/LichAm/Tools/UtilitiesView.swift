@@ -54,6 +54,10 @@ struct UtilitiesView: View {
                             let past = (tops[-1] ?? 0) < -60
                             if past != scrolled { scrolled = past }
                         }
+                        // Dải nền che sau thanh trạng thái để nội dung cuộn không lộ sau giờ, pin.
+                        .overlay(alignment: .top) {
+                            LAColor.bg.frame(height: g.safeAreaInsets.top).offset(y: -g.safeAreaInsets.top).allowsHitTesting(false)
+                        }
                         .onAppear {
                             viewportH = g.size.height
                             if let s = UtilitiesView.qaScroll() {
@@ -62,8 +66,6 @@ struct UtilitiesView: View {
                         }
                     }
                 }
-                // Dải nền che sau thanh trạng thái để nội dung cuộn không đè lên giờ, pin.
-                LAColor.bg.opacity(0.96).frame(height: 0).ignoresSafeArea(edges: .top)
             }
             .background(LAColor.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
