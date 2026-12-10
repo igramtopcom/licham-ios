@@ -542,7 +542,7 @@ private struct LBCmField: View {
                 .keyboardType(mm ? .numberPad : .decimalPad)
                 .focused(typing)
                 .fixedSize()
-                .frame(minWidth: 64)
+                .frame(minWidth: 64, alignment: .trailing)
                 .accessibilityLabel(mm ? "Số đo, đơn vị mi-li-mét" : "Số đo, đơn vị xăng-ti-mét")
                 .onChange(of: text) { v in
                     let clean = String(v.filter { $0.isNumber || (!mm && ($0 == "," || $0 == ".")) }.prefix(6))
