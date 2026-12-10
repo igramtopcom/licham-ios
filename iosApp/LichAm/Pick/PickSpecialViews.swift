@@ -59,6 +59,7 @@ private struct SDateLine: View {
 
 /// "Kiểm tra một ngày": nhiều nhà đã có sẵn ngày (người lớn đề xuất, lịch nhà hàng).
 struct PickCheckRow: View {
+    var sub: String? = nil
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -66,7 +67,7 @@ struct PickCheckRow: View {
                 Image(systemName: "calendar").font(.system(size: 20)).foregroundColor(LAColor.acc).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Đã có ngày dự định?").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
-                    Text("Kiểm tra ngày đó có hợp không").font(LAType.label).foregroundColor(LAColor.ink2)
+                    Text(sub ?? "Kiểm tra ngày đó có hợp không").font(LAType.label).foregroundColor(LAColor.ink2)
                 }
                 Spacer(minLength: 6)
                 Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(LAColor.acc)

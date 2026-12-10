@@ -1204,11 +1204,11 @@ private struct DTCompare: View {
                 }
             }
         }
-        ShareLink(item: D.cardText(engine: engine, list: list, hasElders: store.hasElders)) {
-            Text("Gửi ông bà bình chọn").font(LAType.bodyStrong).foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: 52).background(Capsule().fill(LAColor.accFill))
+        // Thiệp ảnh "Ông bà thích tên nào?" kèm chữ (gửi Zalo cho ông bà nhắn lại số tên mình thích).
+        let card = engine.card(list: list, hasElders: store.hasElders, bt: nil)
+        ShareImageButton(label: "Gửi ông bà bình chọn", title: "Tên cho bé", text: D.cardText(engine: engine, list: list, hasElders: store.hasElders)) {
+            DatTenShareCard(card: card)
         }
-        .buttonStyle(.plain)
     }
 }
 

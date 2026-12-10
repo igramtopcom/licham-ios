@@ -126,6 +126,12 @@ xshot tools-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_hub 
 xshot tools-all-dark dark large 2026-12-09 10 -qa_tab 2 -qa_tools all -qa_hub sec:1
 xshot pick-wedding light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998
 xshot pick-wedding-list light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_scroll list
+xshot pick-sheet light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_sheet 2461395
+xshot pick-sheet-dark dark large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1985 -qa_pick_sheet 2461397
+xshot pick-slip light large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1985 -qa_full 1 -qa_share_card slip
+xshot pick-compare light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_full 1 -qa_pick_compare 1 -cmp_CUOI_HOI 2461395,2461402,2461409
+xshot pick-family light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_full 1 -weddingJd 2461469 -weddingParents 1968,1970,0,1972 -qa_pick_scroll family
+xshot pick-houseday light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1985 -qa_full 1 -houseJd_DONG_THO 2461402 -qa_pick_scroll house
 xshot pick-years light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_scroll years
 xshot pick-house light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1985 -qa_pick_scroll houseyears
 xshot pick-house-full light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1985 -qa_full 1 -qa_span 365
@@ -235,6 +241,7 @@ xshot dt-check light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_
 xshot dt-check-full light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen check -qa_dt_check "Trần Gia Bảo" -qa_plus plus
 xshot dt-avoid light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen avoid
 xshot dt-compare light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_saved 1 -qa_dt_screen compare -qa_plus plus
+xshot dt-card light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_saved 1 -qa_dt_screen compare -qa_plus plus -qa_share_card "Gửi ông bà bình chọn"
 xshot dt-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen results
 xshot ls-empty light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso empty
 xshot ls-list light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed

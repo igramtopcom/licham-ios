@@ -23,6 +23,18 @@ struct PickDaysView: View {
     @State private var pickingExam = false
     @AppStorage("pick.examDates") private var examDates = ""
     @State private var starFemale: Bool?
+    @State private var sheetDay: PickSheetDay?
+    @State private var kimLau: PickWarn.KimLau?
+    @State private var comparing = false
+    @AppStorage("weddingJd") private var weddingJdRaw = 0
+    @AppStorage("weddingParents") private var parentsCsv = ""
+    @State private var schedule: WeddingSchedule.Schedule?
+    @State private var scrollFamily = false
+    @AppStorage("houseJd_DONG_THO") private var houseDongTho = 0
+    @AppStorage("houseJd_NHAP_TRACH") private var houseNhapTrach = 0
+    @AppStorage("houseJd_MUA_NHA_DAT") private var houseMuaNha = 0
+    @AppStorage("houseJd_YEM_TRAN") private var houseYemTran = 0
+    @State private var housePlan: HouseHours.Plan?
     /// Cách tính tuổi khi xét Kim Lâu: từ Đông Chí hay từ Tết (mặc định). Cùng khóa với Android.
     @AppStorage("ageFromDongChi") private var dongChi = false
     @State private var years: PickPages.YearsBlock?
@@ -44,13 +56,29 @@ struct PickDaysView: View {
             LazyVStack(alignment: .leading, spacing: 12) {
                 ageStrip
                 if ChoreText.shared.isChore(p: purpose) { choreCard.id("chore") }
-                if let h = houseYears, !noAge { PickHouseYearsCard(b: h).id("houseyears") }
+                if familyOn, let w = weddingJd {
+                    PickFamilyCard(weddingJd: w, s: schedule, parentsCsv: parentsCsv, dongChi: $dongChi,
+                                   onWedding: { open(w) }, onClear: { weddingJdRaw = 0 },
+                                   onParent: { i in
+                                       let y = Int(FamilyUi.shared.parentAt(csv: parentsCsv, i: Int32(i)))
+                                       asking = AgeAsk(who: "parent\(i)", title: "Tuổi " + FamilyUi.shared.roles()[i].lowercased(), current: y > 0 ? y : nil)
+                                   },
+                                   onClearParents: { parentsCsv = "" })
+                        .id("family")
+                }
+                if let h = houseJd {
+                    PickHouseDayCard(purpose: purpose, jd: h, p: housePlan,
+                                     pinned: plan.flatMap { planKey == key ? HouseDayUi.shared.pinned(p: $0, jd: h, avoid7: avoid7) : nil },
+                                     onDay: { open(h) }, onClear: { houseRaw = 0 })
+                        .id("house")
+                }
+                if let h = houseYears, !noAge, houseJd == nil { PickHouseYearsCard(b: h).id("houseyears") }
                 if yearsOn {
                     if let y = years { PickYearsCard(b: y, engagement: purpose.code == "DINH_HON", dongChi: $dongChi).id("years") }
                 }
                 if let p = plan, planKey == key {
                     let page = PickPages.shared.page(p: p, persons: persons, today: today, range: range, avoid7: avoid7, weekendOnly: weekendOnly, full0: full)
-                    content(page)
+                    content(page, p)
                 } else {
                     HStack(spacing: 10) {
                         ProgressView()
@@ -62,10 +90,19 @@ struct PickDaysView: View {
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 28)
         }
         .onChange(of: planKey) { _ in
+            // CI: qa_pick_sheet (jd) mở bảng một ngày.
+            let qj = UserDefaults.standard.integer(forKey: "qa_pick_sheet")
+            if UserDefaults.standard.bool(forKey: "qa_pick_compare"), !comparing { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { comparing = true } }
+            if qj > 0, sheetDay == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { sheetDay = PickSheetDay(jd: Int32(qj)) } }
             // CI chụp màn: qa_pick_scroll cuộn tới một phần (list: danh sách ngày, spans: hàng mốc).
             if let t = UserDefaults.standard.string(forKey: "qa_pick_scroll"), !t.isEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo(t, anchor: .top) }
             }
+        }
+        .onChange(of: scrollFamily) { on in
+            guard on else { return }
+            scrollFamily = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { withAnimation { proxy.scrollTo(houseOn ? "house" : "family", anchor: .top) } }
         }
         }
         .background(LAColor.bg.ignoresSafeArea())
@@ -73,6 +110,8 @@ struct PickDaysView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: key) { await load() }
         .task(id: "\(key)|\(avoid7)|\(yearsOn)") { await loadYears() }
+        .task(id: "\(key)|\(avoid7)|\(weddingJdRaw)|\(parentsCsv)|\(familyOn)") { await loadSchedule() }
+        .task(id: "\(key)|\(houseRaw)|\(houseOn)") { await loadHouse() }
         .onAppear {
             if range.isEmpty {
                 range = PickPages.shared.defaultSpan(purpose: purpose, full: full)
@@ -84,6 +123,19 @@ struct PickDaysView: View {
             YearPickerSheet(title: a.title, note: a.note, year: a.current ?? 1990) { y in set(a, y) }
         }
         .sheet(isPresented: $plusOpen) { PlusSoonSheet() }
+        .sheet(isPresented: Binding(get: { kimLau != nil }, set: { if !$0 { kimLau = nil } })) {
+            if let k = kimLau { KimLauSheet(k: k) }
+        }
+        .sheet(item: $sheetDay) { d in
+            PickDaySheet(purpose: purpose, persons: persons, female: profile.female, jd: d.jd, onFull: openFull,
+                         onPlan: familyOn ? { j in weddingJdRaw = Int(j); scrollFamily = true } : houseOn ? { j in houseRaw = Int(j); scrollFamily = true } : nil,
+                         plannedJd: familyOn ? weddingJd : houseOn ? houseJd : nil,
+                         planLabel: houseOn ? HouseDayUi.shared.planLabel(purpose: purpose) : "Chọn làm ngày cưới, xem ngày ăn hỏi",
+                         plannedText: houseOn ? HouseDayUi.shared.plannedText(purpose: purpose) : "Đây là ngày cưới đã chọn. Lịch cả đám ở đầu màn.")
+        }
+        .sheet(isPresented: $comparing) {
+            PickCompareSheet(purpose: purpose, persons: persons, female: profile.female, onFull: { j in DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { openFull(j) } })
+        }
         .sheet(isPresented: $checking) {
             PickDateSheet(title: "Kiểm tra một ngày", today: today) { jd in open(jd) }
         }
@@ -130,7 +182,52 @@ struct PickDaysView: View {
         return [Person(role: role, year: Int32(y))]
     }
 
-    private var yearsOn: Bool { wedding && !noAge && profile.groom != nil && profile.bride != nil }
+    private var yearsOn: Bool { wedding && !noAge && profile.groom != nil && profile.bride != nil && !(familyOn && weddingJd != nil) }
+
+    /// Lịch cả đám (CN2, bản đầy đủ): cưới hỏi đủ tuổi hai người.
+    private var familyOn: Bool { purpose.code == "CUOI_HOI" && full && !noAge && persons.count == 2 }
+    private var weddingJd: Int32? { weddingJdRaw > Int(today) ? Int32(weddingJdRaw) : nil }
+
+    /// Lịch ngày động thổ / nhập trạch (CN7, bản đầy đủ): ngày làm nhà đã chọn theo từng việc.
+    private var houseOn: Bool { HouseDayUi.shared.on(purpose: purpose) && full }
+    private var houseRaw: Int {
+        get {
+            switch purpose.code {
+            case "DONG_THO": return houseDongTho
+            case "NHAP_TRACH": return houseNhapTrach
+            case "MUA_NHA_DAT": return houseMuaNha
+            case "YEM_TRAN": return houseYemTran
+            default: return 0
+            }
+        }
+        nonmutating set {
+            switch purpose.code {
+            case "DONG_THO": houseDongTho = newValue
+            case "NHAP_TRACH": houseNhapTrach = newValue
+            case "MUA_NHA_DAT": houseMuaNha = newValue
+            case "YEM_TRAN": houseYemTran = newValue
+            default: break
+            }
+        }
+    }
+    private var houseJd: Int32? { houseOn && houseRaw > Int(today) ? Int32(houseRaw) : nil }
+
+    private func loadHouse() async {
+        guard let h = houseJd else { housePlan = nil; return }
+        let pu = purpose, ps = persons
+        let fem: KotlinBoolean? = profile.female.map { KotlinBoolean(bool: $0) }
+        housePlan = nil
+        housePlan = await Task.detached(priority: .userInitiated) { HouseDayUi.shared.plan(purpose: pu, jd: h, persons: ps, female: fem) }.value
+    }
+
+    private func loadSchedule() async {
+        guard familyOn, let w = weddingJd else { schedule = nil; return }
+        let ps = persons, t = today, a7 = avoid7, csv = parentsCsv, dc = dongChi
+        schedule = nil
+        schedule = await Task.detached(priority: .userInitiated) {
+            FamilyUi.shared.schedule(weddingJd: w, persons: ps, today: t, avoid7: a7, parentsCsv: csv, dongChi: dc)
+        }.value
+    }
 
     private var key: String {
         "\(dongChi)|\(bedPartner)|\(deceased)|\(ritualLeader)|\(purpose.code)|\(persons.map { "\($0.role)\($0.year)" }.joined(separator: ","))|\(profile.female.map { $0 ? "f" : "m" } ?? "-")|\(today)"
@@ -287,6 +384,9 @@ struct PickDaysView: View {
         case "deceased": deceased = y
         case "leader": ritualLeader = y
         case "bride": profile.bride = y
+        case "parent0", "parent1", "parent2", "parent3":
+            parentsCsv = FamilyUi.shared.setParent(csv: parentsCsv, i: Int32(Int(String(a.who.last!))!), year: Int32(y))
+            return
         default: profile.birthYear = y
         }
         noAge = false
@@ -294,18 +394,40 @@ struct PickDaysView: View {
 
     // MARK: - Nội dung
 
-    @ViewBuilder private func content(_ page: PickPage) -> some View {
+    @ViewBuilder private func content(_ page: PickPage, _ p: PickPlan) -> some View {
         if let n = page.ageNote { PickNote(text: n) }
         if let n = page.funeralNote { PickNote(text: n) }
         if let n = ageNote, !noAge, profile.birthYear != nil { PickNote(text: n) }
         // Nhiều nhà đã có sẵn ngày: kiểm tra ngày đó (Thi cử có thẻ chọn ngày riêng).
-        if purpose.code != "THI_CU" { PickCheckRow { checking = true }.id("check") }
+        // Bản đầy đủ: so 2–5 ngày (CN6); bản miễn phí kiểm một ngày.
+        if purpose.code != "THI_CU" {
+            PickCheckRow(sub: full ? "Kiểm tra một ngày, hoặc so 2–5 ngày" : nil) { if full { comparing = true } else { checking = true } }.id("check")
+        }
         specialCards.id("special")
         if purpose.code == "THI_CU" || purpose.code == "CUNG_SAO_GIAI_HAN" {
             Text(purpose.code == "THI_CU" ? "Nếu bạn tự chọn được ngày" : "Ngày tốt khác để cúng").font(LAType.title).foregroundColor(LAColor.ink)
                 .padding(.horizontal, 4).padding(.top, 6).accessibilityAddTraits(.isHeader)
         }
         if let h = page.hero { PickHeroCard(h: h, onOpen: open) }
+        // Kim Lâu luôn miễn phí: năm phạm nằm ngoài mốc đang xem thì nói trước, kèm lời khuyên. Cưới: chạm mở "Kim Lâu là gì?".
+        // Thẻ Chọn năm cưới / Chọn năm làm nhà đã nói điều này thì không lặp.
+        if !full, !(yearsOn && purpose.code == "CUOI_HOI"), houseYears == nil,
+           let w = PickWarn.shared.yearWarn(purpose: purpose, p: p, range: range, today: today, persons: persons, female: profile.female.map { KotlinBoolean(bool: $0) }) {
+            VStack(alignment: .leading, spacing: 4) {
+                PickNote(text: w.text)
+                if let k = w.kimLau {
+                    Button { kimLau = k } label: {
+                        HStack(spacing: 3) {
+                            Text("Kim Lâu là gì, hóa giải thế nào").font(LAType.secondaryStrong)
+                            Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                        }
+                        .foregroundColor(LAColor.acc).frame(minHeight: 44).padding(.leading, 27)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .id("yearwarn")
+        }
         spanBar(page).id("spans")
         if let f = page.few {
             VStack(alignment: .leading, spacing: 6) {
@@ -325,6 +447,18 @@ struct PickDaysView: View {
         }
         ForEach(page.groups, id: \.key) { g in groupView(g) }
         if let t = page.avoidTitle { avoidView(page, t) }
+        // Phiếu ngày (CN5, bản đầy đủ): ngày nên chọn trong mốc đang xem, đúng bộ lọc đang bật. Gửi Zalo hoặc in.
+        let fam = familyOn && weddingJd != nil ? schedule : nil
+        let hplan = houseJd != nil ? housePlan : nil
+        let extra: String? = fam != nil ? "lịch cả đám" : hplan != nil ? HouseDayUi.shared.slipExtra(purpose: purpose) : nil
+        if full, let sub = DaySlip.shared.buttonSub(p: p, range: range, today: today, avoid7: avoid7, weekendOnly: weekendOnly, extra: extra) {
+            let ps = persons, r = range, t = today, a = avoid7, w = weekendOnly, fem = profile.female.map { KotlinBoolean(bool: $0) }
+            let parents = FamilyUi.shared.parents(csv: parentsCsv)
+            PickSlipButton(sub: sub) {
+                DaySlip.shared.build(p: p, persons: ps, range: r, today: t, avoid7: a, weekendOnly: w, female: fem, schedule: fam, house: hplan, parents: parents)
+            }
+            .id("slip")
+        }
         if let t = page.inviteTitle, let b = page.inviteBody { PlusInviteCard(title: t, text: b) { plusOpen = true } }
         Text(page.foot).font(LAType.label).foregroundColor(LAColor.ink3).padding(.horizontal, 4).padding(.top, 4)
     }
@@ -387,7 +521,10 @@ struct PickDaysView: View {
         }
     }
 
-    private func open(_ jd: Int32) {
+    /// Chạm một ngày: bảng "Ngày này cho việc …"; từ bảng mở được lịch đầy đủ của ngày.
+    private func open(_ jd: Int32) { sheetDay = PickSheetDay(jd: jd) }
+
+    private func openFull(_ jd: Int32) {
         openJd = jd
         showDetail = true
     }
@@ -521,6 +658,11 @@ struct PickDaysView: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+struct PickSheetDay: Identifiable {
+    let jd: Int32
+    var id: Int32 { jd }
 }
 
 struct AgeAsk: Identifiable {
@@ -792,5 +934,29 @@ struct YearPickerSheet: View {
         .padding(20)
         .background(LAColor.bg.ignoresSafeArea())
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// Bảng "Kim Lâu là gì?" (KimLauSheet Android): bốn câu ngắn, nút Đóng.
+struct KimLauSheet: View {
+    let k: PickWarn.KimLau
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Kim Lâu là gì?").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+            ForEach(k.lines, id: \.self) { t in
+                HStack(alignment: .top, spacing: 12) {
+                    Circle().fill(LAColor.acc).frame(width: 7, height: 7).padding(.top, 8)
+                    Text(t).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Button { dismiss() } label: {
+                Text("Đóng").font(LAType.bodyStrong).foregroundColor(LAColor.acc).frame(maxWidth: .infinity, minHeight: 48)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
+        .presentationDetents([.medium, .large])
+        .background(LAColor.paper.ignoresSafeArea())
     }
 }

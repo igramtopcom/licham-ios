@@ -395,8 +395,8 @@ struct HomeShortcutsRow: View {
     @Environment(\.dynamicTypeSize) private var dts
 
     private var items: [(key: String, label: String, icon: String, tone: HubTone)] {
-        [tet ? ("xuat-hanh", "Xuất hành", "XuatHanh", .ngay) : ("xem-ngay", "Xem ngày", "XemNgay", .ngay),
-         ("la-so", "Lá số", "LaSo", .dong), ("van-khan", "Văn khấn", "VanKhan", .thoCung), ("tien-ich", "Tiện ích", "BanTin", .ngay)]
+        [tet ? ("xuat-hanh", "Xuất hành", "XuatHanh", HubTone.ngay) : ("xem-ngay", "Xem ngày", "XemNgay", HubTone.ngay),
+         ("la-so", "Lá số", "LaSo", HubTone.dong), ("van-khan", "Văn khấn", "VanKhan", HubTone.thoCung), ("tien-ich", "Tiện ích", "BanTin", HubTone.ngay)]
     }
 
     var body: some View {

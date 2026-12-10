@@ -8,6 +8,9 @@ struct EventEditSheet: View {
     let preset: EventType?
     let presetJd: Int32?
     let onSave: (UserEvent) -> Void
+    /// Điền sẵn tên, ghi chú (lưu một ngày từ Xem ngày tốt: "Đám cưới", giờ tốt, hướng tốt).
+    var presetTitle: String? = nil
+    var presetNote: String? = nil
     @Environment(\.dismiss) private var dismiss
 
     @State private var type: EventType = .gio
@@ -311,6 +314,8 @@ struct EventEditSheet: View {
             if lunar { day = Int(l.day); month = Int(l.month); leap = l.isLeap } else { day = Int(s.day); month = Int(s.month) }
             // Mở từ Đổi ngày: giữ năm của ngày đã chọn (năm mất, năm sinh); mở thường thì để trống năm.
             year = presetJd == nil ? 0 : Int(lunar ? l.year : s.year)
+            if let t = presetTitle { title = t }
+            if let n = presetNote { note = n }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { titleFocus = true }
         }
         loaded = true
