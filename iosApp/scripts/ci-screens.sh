@@ -26,7 +26,9 @@ xcrun simctl boot "$DEV" || true
 xcrun simctl bootstatus "$DEV" -b
 xcrun simctl install "$DEV" "$APP"
 
+ONLY="${ONLY:-ls-*}"   # TẠM: dò lỗi Lá số, bỏ dòng này sau
 shot() { # tên, giao diện (light/dark), cỡ chữ, ngày, giờ, [cuộn tới], [lịch tháng: open], [bài khấn: list/read/offer], [chi tiết: open], [chi tiết cuộn tới]
+  if [ -n "${ONLY:-}" ] && [[ "$1" != $ONLY ]]; then return 0; fi
   xcrun simctl ui "$DEV" appearance "$2"
   xcrun simctl ui "$DEV" content_size "$3"
   xcrun simctl terminate "$DEV" com.rvn.licham >/dev/null 2>&1 || true
@@ -41,10 +43,13 @@ shot() { # tên, giao diện (light/dark), cỡ chữ, ngày, giờ, [cuộn t�
 
 xshot() { # tên, giao diện, cỡ chữ, ngày, giờ, rồi các cặp khóa qa thêm (-qa_tab 2 -qa_pick CUOI_HOI ...)
   local name=$1 look=$2 size=$3 date=$4 hour=$5; shift 5
+  # ONLY (mẫu tên, ví dụ "ls-*"): lượt dò lỗi chỉ chụp các màn khớp.
+  if [ -n "${ONLY:-}" ] && [[ "$name" != $ONLY ]]; then return 0; fi
   xcrun simctl ui "$DEV" appearance "$look"
   xcrun simctl ui "$DEV" content_size "$size"
   xcrun simctl terminate "$DEV" com.rvn.licham >/dev/null 2>&1 || true
-  xcrun simctl launch "$DEV" com.rvn.licham -qa_date "$date" -qa_hour "$hour" "$@" >/dev/null
+  rm -f build/app.err
+  xcrun simctl launch --stderr="$PWD/build/app.err" "$DEV" com.rvn.licham -qa_date "$date" -qa_hour "$hour" "$@" >/dev/null
   sleep 8
   xcrun simctl io "$DEV" screenshot "build/$name.png" >/dev/null
   # Màn trắng: app thoát hoặc treo. In lý do để sửa từ nhật ký CI.
@@ -52,8 +57,24 @@ xshot() { # tên, giao diện, cỡ chữ, ngày, giờ, rồi các cặp khóa 
   local procs; procs=$(xcrun simctl spawn "$DEV" launchctl list 2>/dev/null || true)
   if ! grep -q com.rvn.licham <<< "$procs"; then
     echo "===APP THOÁT: $name==="
-    xcrun simctl spawn "$DEV" log show --last 1m --style compact --predicate 'process == "LichAm"' 2>/dev/null | grep -iE "exception|fatal|crash|abort|Uncaught|error" | head -40 || true
-    for f in ~/Library/Logs/DiagnosticReports/LichAm*; do [ -f "$f" ] && head -c 5000 "$f" && rm -f "$f"; done
+    # Ngoại lệ Kotlin chưa bắt in ra stderr của app; báo cáo crash: chỉ in khung lệnh của luồng lỗi.
+    [ -f build/app.err ] && grep -v "^$" build/app.err | grep -vi "UserNotifications" | head -40 || true
+    for f in ~/Library/Logs/DiagnosticReports/LichAm*; do
+      [ -f "$f" ] || continue
+      python3 - "$f" <<'PY' || head -c 3000 "$f"
+import json, sys
+raw = open(sys.argv[1]).read()
+body = json.loads(raw[raw.index("
+") + 1:])
+print("exception:", body.get("exception"), "asi:", body.get("asi"))
+imgs = body.get("usedImages", [])
+t = body["threads"][body.get("faultingThread", 0)]
+for fr in t.get("frames", [])[:40]:
+    img = imgs[fr["imageIndex"]].get("name", "?") if fr.get("imageIndex", -1) < len(imgs) else "?"
+    print("  ", img, fr.get("symbol", hex(fr.get("imageOffset", 0))))
+PY
+      rm -f "$f"
+    done
   elif [ "${DIAG:-}" = "$name" ]; then
     PID=$(grep com.rvn.licham <<< "$procs" | awk '{print $1}')
     echo "===MẪU LUỒNG CHÍNH: $name (pid $PID)==="
