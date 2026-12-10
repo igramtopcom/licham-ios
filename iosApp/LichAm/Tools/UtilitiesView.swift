@@ -51,7 +51,8 @@ struct UtilitiesView: View {
                         .onPreferenceChange(SectionTop.self) { tops in
                             let hit = tops.filter { $0.key >= 0 && $0.value <= UtilitiesView.barH + 140 }.map(\.key).max() ?? 0
                             if hit != selected { selected = hit }
-                            let past = (tops[-1] ?? 0) < -60
+                            // Đầu tab ra khỏi màn thì danh sách lười có thể bỏ nó: không còn vị trí nghĩa là đã cuộn qua.
+                            let past = tops[-1].map { $0 < -60 } ?? !tops.isEmpty
                             if past != scrolled { scrolled = past }
                         }
                         // Dải nền che sau thanh trạng thái để nội dung cuộn không lộ sau giờ, pin.
@@ -575,7 +576,7 @@ private extension View {
         })
         // Mốc nằm ngay trên đầu nhóm, cao bằng thanh nhóm: cuộn mốc lên đỉnh thì đầu nhóm vừa ló dưới thanh dính.
         .overlay(alignment: .top) {
-            Color.clear.frame(height: 70).alignmentGuide(.top) { $0[.bottom] }.id("sec\(i)").allowsHitTesting(false)
+            Color.clear.frame(height: 140).alignmentGuide(.top) { $0[.bottom] }.id("sec\(i)").allowsHitTesting(false)
         }
     }
 }
@@ -598,10 +599,10 @@ enum HubSearch {
     static let suggestions = ["dạm ngõ", "cúng sao", "văn khấn", "hướng nhà", "đổi ngày"]
     private static let filler: Set<String> = ["xem", "chon", "ngay", "tot", "dep", "cung", "van", "khan", "bai", "le", "tim"]
 
-    /// Năm của "Tử vi năm": năm âm sắp tới khi đang tháng Chạp, năm hiện tại khi đã sang Giêng.
+    /// Năm của "Tử vi năm" (defaultTuViYear Android): từ mùng Một tháng Mười âm là năm sau.
     static func tuViYear(_ today: Int32) -> Int {
         let l = EventText.shared.lunarOf(jd: today)
-        return Int(l.month == 12 ? l.year + 1 : l.year)
+        return Int(l.month >= 10 ? l.year + 1 : l.year)
     }
 
     static func fold(_ s: String) -> String {
