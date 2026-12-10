@@ -235,6 +235,12 @@ enum HubTone: CaseIterable {
     /// Nền ô icon v3: như [fill], riêng Chiêm tinh đổi sang chàm tím cho hình tím trăng nổi.
     var iconFill: Color { self == .chiem ? LAColor.dyn(0x2B2464, 0x3A3184) : fill }
 
+    /// Màu nhấn khi công cụ mặc màu nhóm (HubToneTheme Android): nền nhạt chip / số bước, viền nhấn.
+    var container: Color { mixDyn((0xFFFDF8, 0x1F1D19), hex, (0.12, 0.24)) }
+    var accLine: Color { mixDyn((0x8F877A, 0x77716A), hex, (0.6, 0.6)) }
+    /// Bộ màu nhấn cho môi trường `tone` (DetailSegmented, nút trong công cụ): màu nhóm thay xanh lá.
+    var tone: Tone { Tone(acc: ink, accFill: fill, accContainer: container, solar: LAColor.solar, bind: LAColor.bind, thread: nil) }
+
     /// Nền nhạt cho nút tông nhạt.
     var bg: Color { mixDyn((0xFFFDF8, 0x1F1D19), hex, (0.10, 0.22)) }
 

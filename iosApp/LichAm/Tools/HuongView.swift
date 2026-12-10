@@ -6,6 +6,13 @@ private let goodColor = LAColor.dyn(0xB3261E, 0xFF8A80)
 private let goodBg = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: 0xFF8A80).withAlphaComponent(0.16) : UIColor(hex: 0xB3261E).withAlphaComponent(0.10) })
 /// Đỏ son dấu triện trên đầu sơn mài (chữ kem trên 5:1).
 private let sealRed = Color(hex: 0xA8281F)
+/// Màu nhấn nhóm Phong thủy (HubToneTheme Android): nút, chip, viền nhấn theo xanh đá thay xanh lá.
+private enum PT {
+    static let acc = HubTone.phongThuy.ink
+    static let accFill = HubTone.phongThuy.fill
+    static let accLine = HubTone.phongThuy.accLine
+    static let accContainer = HubTone.phongThuy.container
+}
 private let GRID: [[Int32]] = [[7, 0, 1], [6, -1, 2], [5, 4, 3]]
 
 private func ki(_ v: Int32?) -> KotlinInt? { v.map { KotlinInt(int: $0) } }
@@ -113,6 +120,7 @@ struct HuongView: View {
             .id((form ? "f" : "o") + (sel ?? ""))
         }
         .background(LAColor.bg.ignoresSafeArea())
+        .environment(\.tone, HubTone.phongThuy.tone)
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { start(ppl) }
         .sheet(isPresented: $info) { InfoSheet() }
@@ -287,7 +295,7 @@ private struct PersonForm: View {
         VStack(alignment: .leading, spacing: 10) {
             Button { if let c = chosen { onDone(c) } } label: {
                 Text("Xem hướng hợp tuổi").font(LAType.bodyStrong).foregroundColor(.white)
-                    .frame(maxWidth: .infinity, minHeight: 52).background(Capsule().fill(LAColor.accFill))
+                    .frame(maxWidth: .infinity, minHeight: 52).background(Capsule().fill(PT.accFill))
             }
             .buttonStyle(.plain).opacity(chosen == nil ? 0.5 : 1).disabled(chosen == nil)
             Text("Tính theo Bát Trạch, dựa vào năm sinh âm lịch và giới tính. Mỗi tuổi có 4 hướng tốt và 4 hướng chưa hợp.")
@@ -325,12 +333,12 @@ private struct Chip2: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 Text((dashed && !on ? "+ " : "") + title).font(LAType.secondaryStrong)
-                    .foregroundColor(on ? .white : dashed ? LAColor.acc : LAColor.ink)
+                    .foregroundColor(on ? .white : dashed ? PT.acc : LAColor.ink)
                 if let s = sub { Text(s).font(LAType.label).foregroundColor(on ? Color.white.opacity(0.88) : LAColor.ink2) }
             }
             .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 52)
-            .background(Capsule().fill(on ? LAColor.accFill : LAColor.paper))
-            .overlay(Capsule().stroke(on ? LAColor.accFill : LAColor.accLine, lineWidth: 1.5))
+            .background(Capsule().fill(on ? PT.accFill : LAColor.paper))
+            .overlay(Capsule().stroke(on ? PT.accFill : PT.accLine, lineWidth: 1.5))
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? [.isSelected] : [])
     }
@@ -342,10 +350,10 @@ private struct SmallPill: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(text).font(LAType.secondaryStrong).foregroundColor(on ? .white : LAColor.acc).lineLimit(1)
+            Text(text).font(LAType.secondaryStrong).foregroundColor(on ? .white : PT.acc).lineLimit(1)
                 .padding(.horizontal, 16).frame(minHeight: 48)
-                .background(Capsule().fill(on ? LAColor.accFill : LAColor.paper))
-                .overlay(Capsule().stroke(on ? LAColor.accFill : LAColor.accLine, lineWidth: 1.5))
+                .background(Capsule().fill(on ? PT.accFill : LAColor.paper))
+                .overlay(Capsule().stroke(on ? PT.accFill : PT.accLine, lineWidth: 1.5))
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? [.isSelected] : [])
     }
@@ -380,13 +388,13 @@ private struct RoomTabs: View {
                 let act = r == on
                 Button { onPick(r) } label: {
                     VStack(spacing: 2) {
-                        Image(systemName: roomIcon(r)).font(.system(size: 18, weight: .medium)).foregroundColor(act ? .white : LAColor.acc)
+                        Image(systemName: roomIcon(r)).font(.system(size: 18, weight: .medium)).foregroundColor(act ? .white : PT.acc)
                         Text(HuongUi.shared.tab(r: r)).font(LAType.labelStrong).foregroundColor(act ? .white : LAColor.ink)
                             .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity, minHeight: 60).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(act ? LAColor.accFill : LAColor.paper))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(act ? LAColor.accFill : LAColor.line, lineWidth: 1.5))
+                    .background(RoundedRectangle(cornerRadius: 16).fill(act ? PT.accFill : LAColor.paper))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(act ? PT.accFill : LAColor.line, lineWidth: 1.5))
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(act ? [.isSelected] : [])
             }
@@ -475,7 +483,7 @@ private struct OctDial: View {
             ZStack {
                 Canvas { ctx, size in draw(&ctx, size) }
                 VStack(spacing: 0) {
-                    Image(systemName: icon).font(.system(size: 22)).foregroundColor(LAColor.acc)
+                    Image(systemName: icon).font(.system(size: 22)).foregroundColor(PT.acc)
                     Text("Bắc ở trên").font(LAType.meta).foregroundColor(LAColor.ink3)
                 }
                 .accessibilityHidden(true)
@@ -644,7 +652,7 @@ private struct CheckCard: View {
                                         .multilineTextAlignment(.center).padding(4)
                                         .frame(maxWidth: .infinity, minHeight: 52)
                                         .background(RoundedRectangle(cornerRadius: 14).fill(on ? LAColor.ink : LAColor.paper))
-                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? LAColor.ink : LAColor.accLine, lineWidth: 1.5))
+                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? LAColor.ink : PT.accLine, lineWidth: 1.5))
                                 }
                                 .buttonStyle(.plain).accessibilityAddTraits(on ? [.isSelected] : [])
                             }
@@ -705,13 +713,13 @@ private struct FixCard: View {
     let startOpen: Bool
     @State private var toggled: Bool?
     var body: some View {
-        let open = toggled ?? startOpen
+        let open: Bool = toggled ?? startOpen
         Collapsible(title: "Nhà chưa hợp hướng thì sao?", sub: "3 cách sắp xếp lại, không cần sửa nhà", open: open, onToggle: { toggled = !open }) {
             Text("Hướng nhà chỉ là một phần. Sắp xếp bên trong hợp tuổi là đã cải thiện nhiều.").font(LAType.body).foregroundColor(LAColor.ink2)
             ForEach(Array(HuongUi.shared.fixSteps(p: p).enumerated()), id: \.offset) { i, s in
                 HStack(alignment: .top, spacing: 10) {
-                    Text("\(i + 1)").font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
-                        .frame(width: 26, height: 26).background(Circle().fill(LAColor.accContainer))
+                    Text("\(i + 1)").font(LAType.secondaryStrong).foregroundColor(PT.acc)
+                        .frame(width: 26, height: 26).background(Circle().fill(PT.accContainer))
                     VStack(alignment: .leading, spacing: 0) {
                         Text(s.first as String? ?? "").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
                         Text(s.second as String? ?? "").font(LAType.secondary).foregroundColor(LAColor.ink2)
@@ -802,9 +810,9 @@ private struct OutlineAction: View {
                 if let i = icon { Image(systemName: i).font(.system(size: 17)) }
                 Text(text).font(LAType.bodyStrong).multilineTextAlignment(.center)
             }
-            .foregroundColor(LAColor.acc).padding(.horizontal, 16).padding(.vertical, 12)
+            .foregroundColor(PT.acc).padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Capsule().fill(LAColor.paper)).overlay(Capsule().stroke(LAColor.accLine, lineWidth: 1.5))
+            .background(Capsule().fill(LAColor.paper)).overlay(Capsule().stroke(PT.accLine, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
     }
@@ -892,7 +900,7 @@ private struct Bullets: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, t in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Circle().fill(LAColor.acc).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
+                    Circle().fill(PT.acc).frame(width: 8, height: 8).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
                     md(t).foregroundColor(LAColor.ink).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -926,9 +934,9 @@ private struct RoomDrawing: View {
                 let wall = quad(-72, -64, 58); ctx.fill(wall, with: .color(LAColor.paper2)); ctx.stroke(wall, with: .color(LAColor.ink3), lineWidth: k)
                 let st = quad(-60, -34, 32); ctx.fill(st, with: .color(LAColor.paper)); ctx.stroke(st, with: .color(ink2), lineWidth: 1.6 * k)
                 for ac: CGFloat in [-14, 14] { ctx.stroke(circle(pt(-47, ac), 8 * k * z), with: .color(ink2), lineWidth: 1.5 * k) }
-                ctx.fill(circle(pt(-16, 0), 9 * k * z), with: .color(LAColor.accContainer))
-                ctx.stroke(circle(pt(-16, 0), 9 * k * z), with: .color(LAColor.acc), lineWidth: 1.5 * k)
-                ctx.stroke(line(pt(-3, -15), pt(-3, 15)), with: .color(LAColor.acc), lineWidth: 2 * k)
+                ctx.fill(circle(pt(-16, 0), 9 * k * z), with: .color(PT.accContainer))
+                ctx.stroke(circle(pt(-16, 0), 9 * k * z), with: .color(PT.acc), lineWidth: 1.5 * k)
+                ctx.stroke(line(pt(-3, -15), pt(-3, 15)), with: .color(PT.acc), lineWidth: 2 * k)
                 ctx.stroke(line(pt(4, 0), pt(30, 0)), with: .color(red), lineWidth: 3.5 * k)
                 ctx.fill(tri(pt(42, 0), pt(28, 8), pt(28, -8)), with: .color(red))
                 let lp = pt(62, 0)
@@ -943,7 +951,7 @@ private struct RoomDrawing: View {
                     var p = Path(); p.move(to: pt(a1, w1)); p.addLine(to: pt(a1, w2)); p.addLine(to: pt(a2, w2)); p.addLine(to: pt(a2, w1)); p.closeSubpath(); return p
                 }
                 let bed = rect(L, -L, W, -W); ctx.fill(bed, with: .color(LAColor.paper)); ctx.stroke(bed, with: .color(ink2), lineWidth: 1.6 * k)
-                let pil = rect(L - 4 * k, L - 20 * k, W - 6 * k, -W + 6 * k); ctx.fill(pil, with: .color(LAColor.accContainer)); ctx.stroke(pil, with: .color(LAColor.acc), lineWidth: 1.2 * k)
+                let pil = rect(L - 4 * k, L - 20 * k, W - 6 * k, -W + 6 * k); ctx.fill(pil, with: .color(PT.accContainer)); ctx.stroke(pil, with: .color(PT.acc), lineWidth: 1.2 * k)
                 ctx.stroke(line(pt(L + 6 * k, 0), pt(L + 26 * k, 0)), with: .color(red), lineWidth: 3.5 * k)
                 ctx.fill(tri(pt(L + 36 * k, 0), pt(L + 24 * k, 7 * k), pt(L + 24 * k, -7 * k)), with: .color(red))
                 let lp = pt(L + 62 * k, 0)
@@ -982,8 +990,9 @@ private struct WallCard: View {
     var body: some View {
         let ui = HuongUi.shared
         let spotDir: Int32? = spot.map { BatTrach.shared.directionIndex(deg: $0.deg) }
-        let start = houseDir.map { $0 % 2 == 1 } ?? HuongWallsKt.diagonalDefault(spotDir: ki(spotDir), houseDir: nil, pickDir: ki(kitchenMouth))
-        let diag = houseDir.map { $0 % 2 == 1 } ?? (diagonal ?? start)
+        let start: Bool = houseDir.map { $0 % 2 == 1 } ?? HuongWallsKt.diagonalDefault(spotDir: ki(spotDir), houseDir: nil, pickDir: ki(kitchenMouth))
+        let chosen: Bool = diagonal ?? start
+        let diag: Bool = houseDir.map { $0 % 2 == 1 } ?? chosen
         let rows = ui.rows(p: p, owner: owner, room: room, diag: diag, spotDir: ki(spotDir), houseDir: ki(houseDir), roomPick: ki(roomPick))
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(text: HuongWallsKt.wallTitle(room: room))
@@ -1047,17 +1056,17 @@ private struct PickDayRow: View {
     var body: some View {
         NavigationLink(value: code) {
             HStack(spacing: 10) {
-                Image(systemName: "calendar").font(.system(size: 19)).foregroundColor(LAColor.acc)
+                Image(systemName: "calendar").font(.system(size: 19)).foregroundColor(PT.acc)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(text).font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
+                    Text(text).font(LAType.secondaryStrong).foregroundColor(PT.acc)
                     Text(sub).font(LAType.label).foregroundColor(LAColor.ink2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundColor(LAColor.acc)
+                Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundColor(PT.acc)
             }
             .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 56)
             .background(RoundedRectangle(cornerRadius: 16).fill(LAColor.paper))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(LAColor.accLine, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(PT.accLine, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
     }
@@ -1076,7 +1085,7 @@ private struct MeaningCard: View {
         let lines = HuongWallsKt.starLines(p: p, room: room)
         let good = (lines.first as? [StarLine]) ?? []
         let bad = (lines.second as? [StarLine]) ?? []
-        let open = toggled ?? (current.map { !HuongModelKt.star(p: p, d: $0).good } ?? false)
+        let open: Bool = toggled ?? (current.map { !HuongModelKt.star(p: p, d: $0).good } ?? false)
         let groups = HuongUi.shared.meaningGroups(room: room)
         Collapsible(title: HuongWallsKt.meaningTitle(room: room), sub: HuongUi.shared.meaningSub(room: room), open: open, onToggle: { toggled = !open }) {
             Text(HuongWallsKt.meaningIntro(p: p, room: room)).font(LAType.secondary).foregroundColor(LAColor.ink2)
@@ -1121,7 +1130,7 @@ private struct YearDirectionsCard: View {
             SectionTitle(text: "Động thổ, sửa nhà theo năm")
             ForEach(Array(years.enumerated()), id: \.offset) { i, y in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(HuongUi.shared.yearHead(years: years, i: Int32(i))).font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
+                    Text(HuongUi.shared.yearHead(years: years, i: Int32(i))).font(LAType.secondaryStrong).foregroundColor(PT.acc)
                     (Text("Hạn chế đục phá, sửa lớn ở phía ").font(LAType.secondary) + Text(y.shaLine).font(LAType.secondaryStrong) + Text(".").font(LAType.secondary))
                         .foregroundColor(LAColor.ink)
                     Text(y.starLine + " Hai phía này cũng nên hạn chế sửa lớn trong năm.").font(LAType.label).foregroundColor(LAColor.ink2)
