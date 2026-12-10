@@ -97,6 +97,23 @@ object BackupFile {
         return JsonObject(mapOf("app" to JsonPrimitive(APP), "v" to JsonPrimitive(1), "at" to JsonPrimitive(at), "prefs" to JsonObject(prefs))).toString()
     }
 
+    /** Sổ lời Thầy trong tệp ("thaybook"/"items", JSON danh sách lời); null nếu tệp không có. */
+    fun thayBook(raw: String): String? {
+        val prefs = obj(raw)?.get("prefs")?.let { runCatching { it.jsonObject }.getOrNull() } ?: return null
+        return str(prefs["thaybook"]?.let { runCatching { it.jsonObject }.getOrNull() }, "items")
+    }
+
+    /** Đặt Sổ lời Thầy của máy này vào tệp đã xuất (đè bản cũ trong phần giữ lại). */
+    fun withThayBook(file: String, items: String): String {
+        val root = obj(file)?.toMutableMap() ?: return file
+        val prefs = root["prefs"]?.let { runCatching { it.jsonObject }.getOrNull() }?.toMutableMap() ?: return file
+        val g = (prefs["thaybook"]?.let { runCatching { it.jsonObject }.getOrNull() } ?: JsonObject(emptyMap())).toMutableMap()
+        g["items"] = s(items)
+        prefs["thaybook"] = JsonObject(g)
+        root["prefs"] = JsonObject(prefs)
+        return JsonObject(root).toString()
+    }
+
     /** Gộp phần giữ lại của tệp mới vào phần đã có: chỉ thêm khóa chưa có (như merge của Android, không đè). */
     fun mergeKeep(old: String, new: String): String {
         val a = obj(old) ?: return new

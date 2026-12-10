@@ -63,8 +63,10 @@ struct LSRecord: Codable, Identifiable, Equatable {
     /// Giờ đồng hồ 0..23; -1 là chưa rõ giờ.
     var hour: Int
     var minute: Int
-    /// "vn" (miền Bắc, miền Trung), "vn_s" (miền Nam: giờ chuẩn trước 1975 khác).
+    /// "vn" (miền Bắc, miền Trung), "vn_s" (miền Nam: giờ chuẩn trước 1975 khác), "abroad:<múi giờ>" (sinh ở nước ngoài).
     var place: String
+    /// Sinh ở nước ngoài: quy giờ sinh về giờ Việt Nam (mặc định giữ giờ đồng hồ nơi sinh, như Android).
+    var toVn: Bool? = nil
 
     var dateText: String { "\(d)/\(m)/\(y)" }
     var hourText: String { hour < 0 ? "chưa rõ giờ" : "giờ \(LaSoUi.shared.CHI[Int(LaSoUi.shared.chiOfHour(h: Int32(hour)))])" }
@@ -72,7 +74,17 @@ struct LSRecord: Codable, Identifiable, Equatable {
     var relLabel: String { lsRelations.first { $0.0 == rel }?.1 ?? "" }
 
     func input(_ viewYear: Int32) -> LaSoInput {
-        LaSoUi.shared.input(name: name, male: male, year: Int32(y), month: Int32(m), day: Int32(d), hour: Int32(hour), minute: Int32(minute), place: place, viewYear: viewYear)
+        if place.hasPrefix("abroad:") {
+            var off: Int32 = 420
+            if toVn == true, hour >= 0, let tz = TimeZone(identifier: String(place.dropFirst(7))) {
+                var cal = Calendar(identifier: .gregorian)
+                cal.timeZone = tz
+                if let dt = cal.date(from: DateComponents(year: y, month: m, day: d, hour: hour, minute: minute)) { off = Int32(tz.secondsFromGMT(for: dt) / 60) }
+            }
+            return LaSoUi.shared.inputAbroad(name: name, male: male, year: Int32(y), month: Int32(m), day: Int32(d), hour: Int32(hour), minute: Int32(minute),
+                                             offsetMinutes: off, viewYear: viewYear)
+        }
+        return LaSoUi.shared.input(name: name, male: male, year: Int32(y), month: Int32(m), day: Int32(d), hour: Int32(hour), minute: Int32(minute), place: place, viewYear: viewYear)
     }
     func chart(_ viewYear: Int32 = lsViewYear()) -> Chart { LaSoUi.shared.chart(input: input(viewYear)) }
     var item: String { "laso.\(id)" }
@@ -141,7 +153,7 @@ final class LSText: ObservableObject {
         }
     }
 
-    private func key(_ r: LSRecord) -> String { "\(r.id)|\(r.name)|\(r.male)|\(r.y)|\(r.m)|\(r.d)|\(r.hour)|\(r.minute)|\(r.place)" }
+    private func key(_ r: LSRecord) -> String { "\(r.id)|\(r.name)|\(r.male)|\(r.y)|\(r.m)|\(r.d)|\(r.hour)|\(r.minute)|\(r.place)|\(r.toVn ?? false)" }
 
     func story(_ r: LSRecord) -> LaSoStory.Story? {
         let k = key(r)
@@ -429,7 +441,9 @@ private struct LSInput: View {
     @State private var y: Int
     @State private var chi: Int
     @State private var place: String
+    @State private var toVn: Bool
     @State private var pickDate = false
+    @State private var pickCity = false
 
     init(rec: LSRecord?, onSave: @escaping (LSRecord) -> Void) {
         self.rec = rec
@@ -438,12 +452,13 @@ private struct LSInput: View {
         let prof = ProfileStore.shared
         _name = State(initialValue: rec?.name ?? (first ? prof.name : ""))
         _rel = State(initialValue: rec?.rel ?? (first ? "self" : "khac"))
-        _male = State(initialValue: rec?.male ?? (first ? !prof.female : true))
+        _male = State(initialValue: rec?.male ?? (first ? prof.female != true : true))
         _d = State(initialValue: rec?.d ?? 1)
         _m = State(initialValue: rec?.m ?? 1)
         _y = State(initialValue: rec?.y ?? (first ? (prof.birthYear ?? 1990) : 1990))
         _chi = State(initialValue: rec.map { $0.hour < 0 ? -1 : Int(LaSoUi.shared.chiOfHour(h: Int32($0.hour))) } ?? -2)
         _place = State(initialValue: rec?.place ?? "vn")
+        _toVn = State(initialValue: rec?.toVn ?? false)
     }
 
     private var ready: Bool { chi != -2 && !name.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -484,8 +499,19 @@ private struct LSInput: View {
                 FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
                     LSChip(text: "Miền Bắc, miền Trung", on: place == "vn") { place = "vn" }
                     LSChip(text: "Miền Nam", on: place == "vn_s") { place = "vn_s" }
+                    LSChip(text: place.hasPrefix("abroad:") ? LaSoUi.shared.abroadLabel(place: place) : "Nước ngoài", on: place.hasPrefix("abroad:")) { pickCity = true }
                 }
-                Text("Miền Nam trước năm 1975 dùng giờ chuẩn khác; app tự quy đổi giờ sinh.").font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                if place.hasPrefix("abroad:") {
+                    Toggle(isOn: $toVn) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Đổi sang giờ Việt Nam").font(LAType.secondary).foregroundColor(LAColor.ink)
+                            Text("Mặc định app tính theo giờ đồng hồ nơi sinh; có thầy quy về giờ Việt Nam.").font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .tint(LAColor.lunar)
+                } else {
+                    Text("Miền Nam trước năm 1975 dùng giờ chuẩn khác; app tự quy đổi giờ sinh.").font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
             }
             LSCard(gap: 10) {
                 Text("Giờ sinh").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
@@ -500,7 +526,8 @@ private struct LSInput: View {
             LSPrimary(text: rec == nil ? "Lập lá số" : "Lưu thay đổi") {
                 guard ready else { return }
                 onSave(LSRecord(id: rec?.id ?? UUID().uuidString, name: name.trimmingCharacters(in: .whitespaces), rel: rel, male: male, y: y, m: m, d: d,
-                                hour: chi < 0 ? -1 : Int(LaSoUi.shared.hourOfChi(chi: Int32(chi))), minute: 0, place: place))
+                                hour: chi < 0 ? -1 : Int(LaSoUi.shared.hourOfChi(chi: Int32(chi))), minute: 0, place: place,
+                                toVn: place.hasPrefix("abroad:") && toVn ? true : nil))
             }
             .opacity(ready ? 1 : 0.45)
             if !ready {
@@ -508,6 +535,7 @@ private struct LSInput: View {
                     .font(LAType.label).foregroundColor(LAColor.ink2).padding(.horizontal, 4)
             }
         }
+        .sheet(isPresented: $pickCity) { LSCitySheet { place = "abroad:" + $0 } }
         .sheet(isPresented: $pickDate) {
             ZBirthSheet(start: LunarCalendar.shared.jdFromDate(day: Int32(d), month: Int32(m), year: Int32(y)), showSign: false, action: "Chọn ngày này") { jd in
                 let s = LunarCalendar.shared.jdToDate(jd: jd)
@@ -792,6 +820,7 @@ private struct LSHubFree: View {
                 }
                 LSExpand(text: all ? "Thu gọn" : "Xem cả 12 cung", open: all) { all.toggle() }
             }
+            LSAskCard(rec: rec, c: c, text: text, full: false).id("ask")
             LSInvite(st: st)
             if !read.isEmpty { LSGuideRow(lines: st.guide) }
             LSFootnote()
@@ -853,6 +882,7 @@ private struct LSHubFull: View {
                     LSLink(text: "Xem tiểu vận các năm khác") { go("year:\(rec.id):\(vy + 2)") }
                 }
             }
+            LSAskCard(rec: rec, c: c, text: text, full: true).id("ask")
             LSRoadCard(rec: rec, c: c, text: text, go: go)
             LSPairCard(rec: rec, c: c, text: text, go: go).id("pair")
             LSCard(gap: 0) {
@@ -1804,5 +1834,132 @@ private struct LSPairBlock: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// "Câu hỏi của bạn" (AskCard Android, LS2): chọn 1–2 điều đang lo, lưu theo từng lá số. Bản đầy đủ: mỗi điều trả lời riêng năm nay
+/// và năm tới (nền gốc, đại vận, từng năm, việc nên làm, nên tránh có căn cứ). Bản miễn phí: câu mở đầu của mỗi điều; phần đầy đủ nằm
+/// sau thẻ mời sẵn có ở cuối trang (không đặt nút mua cạnh câu mở).
+private struct LSAskCard: View {
+    let rec: LSRecord
+    let c: Chart
+    let text: LaSoText
+    let full: Bool
+    @State private var codes: [String] = []
+    @State private var answers: [LaSoAskUi.Block] = []
+    @State private var busy = false
+    @State private var open: Set<Int> = [0]
+
+    private var key: String { "laso.worries.\(rec.id)" }
+
+    var body: some View {
+        let ui = LaSoAskUi.shared
+        LSCard(gap: 8) {
+            Text("Câu hỏi của bạn").font(LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+            Text(codes.isEmpty ? "Chọn một hoặc hai điều đang lo, lá số trả lời riêng cho năm nay và năm tới." : "Chạm để đổi điều đang lo, chọn tối đa hai.")
+                .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
+                ForEach(ui.options(c: c, codes: codes), id: \.key) { o in
+                    LSChip(text: o.label, on: o.on) { save(ui.toggle(c: c, codes: codes, key: o.key)) }
+                        .accessibilityAddTraits(o.on ? .isSelected : [])
+                }
+            }
+            ForEach(ui.situations(c: c, codes: codes), id: \.key) { s in
+                HStack(spacing: 8) {
+                    Text(s.label + ":").font(LAType.label).foregroundColor(LAColor.ink2)
+                    LSChip(text: s.yes, on: s.has) { save(ui.setSituation(c: c, codes: codes, key: s.key, has: true)) }
+                    LSChip(text: s.no, on: !s.has) { save(ui.setSituation(c: c, codes: codes, key: s.key, has: false)) }
+                }
+            }
+            if !codes.isEmpty && answers.isEmpty && busy {
+                Text("Đang soạn lời trả lời…").font(LAType.secondary).foregroundColor(LAColor.ink2).padding(.top, 6)
+            }
+            ForEach(Array(answers.enumerated()), id: \.offset) { i, a in
+                Rectangle().fill(LAColor.line).frame(height: 1).padding(.top, 6)
+                block(i, a)
+            }
+            if !full && !answers.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "lock").font(.system(size: 14)).foregroundColor(LAColor.ink2).padding(.top, 2)
+                    Text("Phần trả lời đầy đủ (nền gốc, đại vận, từng năm, việc nên làm, nên tránh, có căn cứ) nằm trong bản đầy đủ của lá số.")
+                        .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 4)
+            }
+        }
+        .onAppear { codes = UserDefaults.standard.stringArray(forKey: key) ?? [] }
+        .task(id: codes) { await load() }
+    }
+
+    @ViewBuilder private func block(_ i: Int, _ a: LaSoAskUi.Block) -> some View {
+        let isOpen = open.contains(i)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(a.title).font(LAType.bodyStrong).foregroundColor(LAColor.ink).padding(.top, 4).accessibilityAddTraits(.isHeader)
+            lsMd(a.opener).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LAColor.lunar.opacity(0.08)))
+            if full {
+                if isOpen {
+                    ForEach(Array(zip(a.heads, a.paras).enumerated()), id: \.offset) { _, hp in
+                        Text(hp.0).font(LAType.secondaryStrong).foregroundColor(LAColor.lunar).padding(.top, 4)
+                        lsMd(hp.1).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                    bullets("Việc nên làm", a.todo)
+                    bullets("Nên tránh", a.avoid)
+                    if let t = a.houseTitle { bullets(t, a.house) }
+                }
+                LSExpand(text: isOpen ? "Thu gọn" : "Đọc trả lời đầy đủ", open: isOpen) {
+                    if isOpen { open.remove(i) } else { open.insert(i) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func bullets(_ title: String, _ items: [String]) -> some View {
+        if !items.isEmpty {
+            Text(title).font(LAType.secondaryStrong).foregroundColor(LAColor.lunar).padding(.top, 6)
+            ForEach(items, id: \.self) { t in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("·").font(LAType.bodyStrong).foregroundColor(LAColor.lunar)
+                    lsMd(t).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    private func save(_ v: [String]) {
+        codes = v
+        UserDefaults.standard.set(v, forKey: key)
+    }
+
+    private func load() async {
+        guard !codes.isEmpty else { answers = []; return }
+        busy = true
+        let t = text, ch = c, cs = codes, today = AppZone.todayJd()
+        let r = await Task.detached(priority: .userInitiated) { LaSoAskUi.shared.answers(text: t, c: ch, codes: cs, todayJd: today) }.value
+        if cs == codes { answers = r }
+        busy = false
+    }
+}
+
+/// Nơi sinh ở nước ngoài: những nơi có nhiều gia đình Việt; máy đang ở nước ngoài thì thêm "Nơi đang ở" lên đầu.
+struct LSCitySheet: View {
+    var title = "Nơi sinh ở nước ngoài"
+    let onPick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let list = LaSoUi.shared.ABROAD.map { ($0[0], $0[1]) }
+        let here = TimeZone.current.identifier
+        let rows = (here.contains("/") && !here.hasPrefix("Asia/Ho_Chi_Minh") && !here.hasPrefix("Asia/Saigon") && !list.contains { $0.1 == here }
+            ? [("Nơi đang ở (" + (here.components(separatedBy: "/").last ?? "").replacingOccurrences(of: "_", with: " ") + ")", here)] : []) + list
+        NavigationStack {
+            List(rows, id: \.1) { r in
+                Button { onPick(r.1); dismiss() } label: { Text(r.0).font(LAType.body).foregroundColor(LAColor.ink).frame(minHeight: 44) }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

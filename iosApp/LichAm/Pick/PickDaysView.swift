@@ -12,6 +12,8 @@ struct PickDaysView: View {
     @State private var avoid7 = true
     @State private var weekendOnly = false
     @State private var noAge = false
+    /// Mở từ "Tô ngày tốt" của lịch tháng: tháng và các ngày đã tô.
+    @State private var fromMonth: PickFromMonth.Request?
     @State private var asking: AgeAsk?
     @State private var openJd: Int32?
     @State private var showDetail = false
@@ -30,6 +32,9 @@ struct PickDaysView: View {
     @AppStorage("weddingParents") private var parentsCsv = ""
     @State private var schedule: WeddingSchedule.Schedule?
     @State private var scrollFamily = false
+    /// Chỉ xem ngày của một năm âm (từ "Xem ngày tốt năm …" ở thẻ Chọn năm cưới).
+    @State private var only: Int32?
+    @State private var jump: String?
     @AppStorage("houseJd_DONG_THO") private var houseDongTho = 0
     @AppStorage("houseJd_NHAP_TRACH") private var houseNhapTrach = 0
     @AppStorage("houseJd_MUA_NHA_DAT") private var houseMuaNha = 0
@@ -74,7 +79,15 @@ struct PickDaysView: View {
                 }
                 if let h = houseYears, !noAge, houseJd == nil { PickHouseYearsCard(b: h).id("houseyears") }
                 if yearsOn {
-                    if let y = years { PickYearsCard(b: y, engagement: purpose.code == "DINH_HON", dongChi: $dongChi).id("years") }
+                    if let y = years {
+                        PickYearsCard(b: y, engagement: purpose.code == "DINH_HON", dongChi: $dongChi,
+                                      onYear: purpose.code == "CUOI_HOI" && full ? { ly in
+                                          only = ly
+                                          if let last = PickPages.shared.spans(purpose: purpose).last { range = last.code }
+                                          jump = "list"
+                                      } : nil)
+                        .id("years")
+                    }
                 }
                 if let p = plan, planKey == key {
                     let page = PickPages.shared.page(p: p, persons: persons, today: today, range: range, avoid7: avoid7, weekendOnly: weekendOnly, full0: full)
@@ -99,6 +112,12 @@ struct PickDaysView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo(t, anchor: .top) }
             }
         }
+        .onChange(of: jump) { t in
+            guard let t else { return }
+            jump = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { withAnimation { proxy.scrollTo(t, anchor: .top) } }
+        }
+        .onChange(of: purpose.code) { _ in only = nil }
         .onChange(of: scrollFamily) { on in
             guard on else { return }
             scrollFamily = false
@@ -107,6 +126,11 @@ struct PickDaysView: View {
         }
         .background(LAColor.bg.ignoresSafeArea())
         .navigationTitle(PurposeCatalog.shared.screenTitle(p: purpose))
+        // Thầy nổi: biết việc đang chọn, tuổi đang xét và các ngày tốt trên màn.
+        .thayFloat(PickThay.shared.screen(purpose: purpose), suggestions: PickThay.shared.ASK, extra: {
+            PickThay.shared.pickThayContext(purpose: purpose, persons: persons, plan: planKey == key ? plan : nil, range: range, today: today,
+                                            avoid7: avoid7, weekendOnly: weekendOnly)
+        })
         .navigationBarTitleDisplayMode(.inline)
         .task(id: key) { await load() }
         .task(id: "\(key)|\(avoid7)|\(yearsOn)") { await loadYears() }
@@ -116,6 +140,10 @@ struct PickDaysView: View {
             if range.isEmpty {
                 range = PickPages.shared.defaultSpan(purpose: purpose, full: full)
                 avoid7 = PickPages.shared.avoid7Default(purpose: purpose)
+                if let r = PickFromMonth.take(purpose.code) {
+                    fromMonth = r
+                    range = MonthHighlight.shared.fromMonthRange(code: r.code, year: r.year, month: r.month, today: today, full0: full)
+                }
                 if let r = UserDefaults.standard.string(forKey: "qa_span"), !r.isEmpty { range = r }
             }
         }
@@ -398,6 +426,7 @@ struct PickDaysView: View {
         if let n = page.ageNote { PickNote(text: n) }
         if let n = page.funeralNote { PickNote(text: n) }
         if let n = ageNote, !noAge, profile.birthYear != nil { PickNote(text: n) }
+        if let r = fromMonth, !r.days.isEmpty { fromMonthCard(r) }
         // Nhiều nhà đã có sẵn ngày: kiểm tra ngày đó (Thi cử có thẻ chọn ngày riêng).
         // Bản đầy đủ: so 2–5 ngày (CN6); bản miễn phí kiểm một ngày.
         if purpose.code != "THI_CU" {
@@ -445,7 +474,19 @@ struct PickDaysView: View {
         } else {
             Color.clear.frame(height: 0).id("list")
         }
-        ForEach(page.groups, id: \.key) { g in groupView(g) }
+        if let o = only {
+            HStack(spacing: 8) {
+                Text("Chỉ năm \(CanChiCalculator.shared.year(lunarYear: o).label) \(String(o))").font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
+                Spacer(minLength: 6)
+                Button { only = nil } label: {
+                    Text("Xem tất cả").font(LAType.secondaryStrong).foregroundColor(LAColor.ink2).padding(.horizontal, 8).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .background(Capsule().fill(LAColor.accContainer))
+        }
+        ForEach(page.groups.filter { g in only.map { g.key == "y\($0)" } ?? true }, id: \.key) { g in groupView(g) }
         if let t = page.avoidTitle { avoidView(page, t) }
         // Phiếu ngày (CN5, bản đầy đủ): ngày nên chọn trong mốc đang xem, đúng bộ lọc đang bật. Gửi Zalo hoặc in.
         let fam = familyOn && weddingJd != nil ? schedule : nil
@@ -523,6 +564,32 @@ struct PickDaysView: View {
 
     /// Chạm một ngày: bảng "Ngày này cho việc …"; từ bảng mở được lịch đầy đủ của ngày.
     private func open(_ jd: Int32) { sheetDay = PickSheetDay(jd: jd) }
+
+    /// Thẻ "Ngày tô trên lịch tháng": nêu lại đúng các ngày đã tô, chạm ngày là mở bảng ngày đó.
+    private func fromMonthCard(_ r: PickFromMonth.Request) -> some View {
+        let H = MonthHighlight.shared
+        let body = H.fromMonthBody(code: r.code, year: r.year, month: r.month, days: r.days.map { KotlinInt(int: $0) }, label: r.label, birthYear: r.birthYear,
+                                   today: today, monthMode: range.hasPrefix("m:"), viewYear: noAge ? 0 : (persons.first?.year ?? 0))
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Ngày tô trên lịch tháng \(r.month)").font(LAType.secondaryStrong).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+            FlowLayout(hSpacing: 8, vSpacing: 8) {
+                ForEach(r.days, id: \.self) { jd in
+                    let label = H.dayChip(jd: jd, today: today)
+                    Button { open(jd) } label: {
+                        Text(label).font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(Capsule().fill(LAColor.paper))
+                            .overlay(Capsule().strokeBorder(LAColor.accLine, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(label + ", xem ngày này")
+                }
+            }
+            Text(body).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16).fill(LAColor.paper2))
+    }
 
     private func openFull(_ jd: Int32) {
         openJd = jd

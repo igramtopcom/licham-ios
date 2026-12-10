@@ -1,0 +1,290 @@
+package com.rvn.licham.core.legacy
+
+import com.rvn.licham.core.calendar.LunarCalendar
+import com.rvn.licham.core.events.EventType
+import com.rvn.licham.core.events.Repeat
+import com.rvn.licham.core.events.UserEvent
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+
+/** Đối tượng do adapter sinh tự động của Hive ghi: danh sách (chỉ số trường → giá trị). */
+class HiveObj(val typeId: Int, val fields: Map<Int, Any?>)
+
+/** DateTime của Dart: mốc epoch (ms) + cờ UTC. */
+data class HiveDate(val millis: Long, val isUtc: Boolean)
+
+/**
+ * Đọc file `.hive` (Hive 2.2.3, không mã hóa) của app Flutter 2.x, bản chung cho iOS (Android: migration/HiveReader).
+ * Mỗi frame: [uint32 LE độ dài cả frame][khóa][giá trị][uint32 CRC32 của mọi byte trước nó]; frame không còn byte giá trị là frame xóa.
+ */
+object HiveReader {
+    fun read(bytes: ByteArray): Map<Any, Any?> {
+        val out = LinkedHashMap<Any, Any?>()
+        var offset = 0
+        while (bytes.size - offset >= 4) {
+            val len = u32(bytes, offset)
+            if (len < 8 || offset + len > bytes.size) break
+            val end = (offset + len).toInt()
+            if (crc32(bytes, offset, end - 4) != u32(bytes, end - 4)) break
+            val r = Cursor(bytes, offset + 4, end - 4)
+            val key = runCatching { r.key() }.getOrNull() ?: break
+            if (r.pos == r.limit) out.remove(key) else runCatching { r.value() }.onSuccess { out[key] = it }
+            offset = end
+        }
+        return out
+    }
+
+    private fun u32(b: ByteArray, i: Int): Long =
+        (b[i].toLong() and 0xff) or ((b[i + 1].toLong() and 0xff) shl 8) or ((b[i + 2].toLong() and 0xff) shl 16) or ((b[i + 3].toLong() and 0xff) shl 24)
+
+    private val TABLE = LongArray(256) { n ->
+        var c = n.toLong()
+        repeat(8) { c = if (c and 1L != 0L) 0xEDB88320L xor (c ushr 1) else c ushr 1 }
+        c
+    }
+
+    internal fun crc32(b: ByteArray, from: Int, to: Int): Long {
+        var c = 0xFFFFFFFFL
+        for (i in from until to) c = TABLE[((c xor b[i].toLong()) and 0xff).toInt()] xor (c ushr 8)
+        return c xor 0xFFFFFFFFL
+    }
+
+    private class Cursor(val b: ByteArray, var pos: Int, val limit: Int) {
+        private fun need(n: Int) { if (n < 0 || pos + n > limit) error("hết dữ liệu") }
+        fun byte(): Int { need(1); return b[pos++].toInt() and 0xff }
+        fun uint32(): Int { need(4); val v = u32(b, pos); pos += 4; if (v > Int.MAX_VALUE) error("độ dài lỗi"); return v.toInt() }
+        fun double(): Double {
+            need(8)
+            var bits = 0L
+            for (k in 7 downTo 0) bits = (bits shl 8) or (b[pos + k].toLong() and 0xff)
+            pos += 8
+            return Double.fromBits(bits)
+        }
+        fun int(): Long = double().toLong()
+        fun bytes(n: Int): ByteArray { need(n); return b.copyOfRange(pos, pos + n).also { pos += n } }
+        fun string(): String = bytes(uint32()).decodeToString()
+
+        fun key(): Any = when (val t = byte()) {
+            0 -> uint32().toLong()
+            1 -> bytes(byte()).decodeToString()
+            else -> error("khóa kiểu $t")
+        }
+
+        fun value(): Any? = when (val t = byte()) {
+            0 -> null
+            1 -> int()
+            2 -> double()
+            3 -> byte() > 0
+            4 -> string()
+            5 -> bytes(uint32())
+            6 -> List(uint32()) { int() }
+            7 -> List(uint32()) { double() }
+            8 -> List(uint32()) { byte() > 0 }
+            9 -> List(uint32()) { string() }
+            10 -> List(uint32()) { value() }
+            11 -> { val n = uint32(); LinkedHashMap<Any?, Any?>().apply { repeat(n) { put(value(), value()) } } }
+            12 -> { val n = uint32(); bytes(byte()); List(n) { key() } }
+            16 -> HiveDate(int(), false)
+            18 -> HiveDate(int(), byte() > 0)
+            in 32..255 -> {
+                val n = byte()
+                val fields = HashMap<Int, Any?>()
+                repeat(n) { fields[byte()] = value() }
+                HiveObj(t - 32, fields)
+            }
+            else -> error("kiểu $t")
+        }
+    }
+}
+
+/**
+ * Chuyển dữ liệu app Flutter 2.x sang bản native trên iOS (cùng luật với Android LegacyConvert / LegacyMigrator).
+ * Ngày Dart là giờ địa phương: app truyền [localYmd] đổi mốc epoch (ms) ra năm*10000 + tháng*100 + ngày theo múi giờ máy.
+ */
+object LegacyIos {
+    const val DEFAULT_REMIND = 7 * 60
+
+    class Result(val events: List<UserEvent>, val duplicates: Int, val lossy: Int, val skipped: Int)
+
+    /** Sự kiện từ hộp Hive `events_box_v1.hive`; [categoriesJson]: `flutter.event_categories_v2` (để đoán loại theo tên danh mục). */
+    fun events(hive: ByteArray, categoriesJson: String?, localYmd: (Long) -> Int): Result {
+        val box = runCatching { HiveReader.read(hive) }.getOrElse { emptyMap() }
+        val cats = categoryTitles(categoriesJson)
+        var lossy = 0; var skipped = 0
+        val all = box.values.filterIsInstance<HiveObj>().filter { it.typeId == 0 && it.fields[5] == "user_event" }.mapNotNull { o ->
+            val c = runCatching { event(o, cats[o.fields[15] as? String], localYmd) }.getOrNull()
+            if (c == null) { if (o.fields[20] != true) skipped++; null } else { if (c.second) lossy++; c.first }
+        }
+        val list = dedupe(all)
+        return Result(list, all.size - list.size, lossy, skipped)
+    }
+
+    private fun ymd(d: HiveDate, localYmd: (Long) -> Int): Triple<Int, Int, Int> {
+        val v = localYmd(d.millis)
+        return Triple(v / 10000, v / 100 % 100, v % 100)
+    }
+
+    private fun event(o: HiveObj, categoryTitle: String?, localYmd: (Long) -> Int): Pair<UserEvent, Boolean>? {
+        val f = o.fields
+        if (o.typeId != 0 || f[5] != "user_event" || f[20] == true) return null
+        val id = (f[0] as? String)?.takeIf { it.isNotBlank() } ?: return null
+        val title = (f[1] as? String)?.trim().orEmpty().ifEmpty { "Sự kiện" }
+        val date = (f[7] as? HiveDate)?.let { ymd(it, localYmd) } ?: return null
+        val lunar = f[21] == true
+        val (repeat, lossyNote) = repeat(f[9] as? String)
+        val timeAt = clock(f[8] as? String)?.takeIf { it > 0 }
+        var (y, m, d) = date
+        var leap = false
+        if (lunar) {
+            val l = LunarCalendar.jdToLunar(LunarCalendar.jdFromDate(d, m, y))
+            val orig = (f[23] as? HiveDate)?.let { ymd(it, localYmd) }
+            if (orig != null && (orig.second != l.month || orig.third != l.day)) {
+                y = orig.first; m = orig.second; d = orig.third
+            } else {
+                y = l.year; m = l.month; d = l.day; leap = l.isLeap
+            }
+        }
+        val type = guessType(categoryTitle, title) ?: EventType.KHAC
+        val created = (f[16] as? HiveDate)?.let { ymd(it, localYmd) }
+        val year = when {
+            repeat != Repeat.YEARLY -> y
+            created != null && date.first < created.first -> y
+            else -> 0
+        }
+        val (reminders, remindAt) = reminders(f[6] == true, f[18] as? HiveObj, timeAt, type)
+        val note = listOfNotNull((f[3] as? String)?.trim()?.takeIf { it.isNotEmpty() }, lossyNote).joinToString("\n")
+        return UserEvent(id, type, title, lunar, year, m, d, leap, repeat, reminders, remindAt, timeAt, note) to (lossyNote != null)
+    }
+
+    fun dedupe(list: List<UserEvent>): List<UserEvent> =
+        list.distinctBy { listOf(it.type, it.title.trim().lowercase(), it.lunar, it.year, it.month, it.day, it.leap, it.repeat, it.timeAt, it.note.trim()) }
+
+    private fun reminders(isNotify: Boolean, cfg: HiveObj?, timeAt: Int?, type: EventType): Pair<Set<Int>, Int> {
+        if (!isNotify) return emptySet<Int>() to DEFAULT_REMIND
+        if (cfg == null) return type.reminders to DEFAULT_REMIND
+        val onDay = cfg.fields[0] == true
+        val minutes = (cfg.fields[1] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }.orEmpty()
+        val notifyTime = clock(cfg.fields[2] as? String)
+        val days = minutes.filter { it >= 1440 }.map { when { it < 2880 -> 1; it < 10080 -> 3; else -> 7 } }.toSet()
+        val sameDay = minutes.filter { it in 1 until 1440 }
+        val set = days + (if (onDay || sameDay.isNotEmpty()) setOf(0) else emptySet())
+        if (set.isEmpty()) return emptySet<Int>() to DEFAULT_REMIND
+        val at = when {
+            days.isNotEmpty() -> notifyTime ?: DEFAULT_REMIND
+            timeAt != null -> (timeAt - (sameDay.maxOrNull() ?: 0)).coerceAtLeast(0)
+            else -> notifyTime ?: DEFAULT_REMIND
+        }
+        return set to at
+    }
+
+    private fun repeat(raw: String?): Pair<Repeat, String?> {
+        val s = fold(raw.orEmpty())
+        return when {
+            s == "yearly" || "nam" in s -> Repeat.YEARLY to null
+            s == "monthly" || "thang" in s -> Repeat.MONTHLY to null
+            s == "daily" || "ngay" in s -> Repeat.ONCE to "(Ở phiên bản trước, sự kiện này lặp lại hằng ngày. Phiên bản mới chưa có kiểu lặp này nên tạm để một lần. Bạn có thể sửa lại nếu cần.)"
+            s == "weekly" || "tuan" in s -> Repeat.ONCE to "(Ở phiên bản trước, sự kiện này lặp lại hằng tuần. Phiên bản mới chưa có kiểu lặp này nên tạm để một lần. Bạn có thể sửa lại nếu cần.)"
+            else -> Repeat.ONCE to null
+        }
+    }
+
+    private val DEFAULT_NAMES = setOf("Bạn", "Lịch Âm", "Khách")
+
+    /** Hồ sơ `user` 2.x (chuỗi JSON): [năm sinh âm hoặc -1, giới tính -1/0 nam/1 nữ] và tên (rỗng nếu tên mặc định). */
+    class Profile(val birthYear: Int, val female: Int, val name: String)
+
+    fun profile(userJson: String?, skippedForm: Boolean): Profile? {
+        val o = userJson?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject ?: return null
+        fun s(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val name = s("name")
+        val lunarFlag = (o["birthDateLunar"] as? JsonPrimitive)?.booleanOrNull ?: false
+        val by = birthLunarYear(name, s("birthDate"), lunarFlag, skippedForm)
+        val g = when (fold(s("gender").orEmpty())) { "male", "nam", "m", "trai" -> 0; "female", "nu", "f", "gai" -> 1; else -> -1 }
+        val cleanName = name?.trim()?.takeUnless { it.isEmpty() || it in DEFAULT_NAMES }.orEmpty()
+        return Profile(by ?: -1, if (by != null) g else -1, cleanName)
+    }
+
+    /** GetStorage.gs: một tệp JSON {khóa: giá trị}; `user` lưu dạng chuỗi JSON hoặc đối tượng. Trả chuỗi JSON của `user`. */
+    fun userFromGetStorage(raw: String?): String? {
+        val root = raw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject ?: return null
+        return when (val u = root["user"]) {
+            is JsonObject -> u.toString()
+            is JsonPrimitive -> u.takeIf { it.isString }?.content
+            else -> null
+        }
+    }
+
+    private fun birthLunarYear(name: String?, birthDate: String?, birthDateLunar: Boolean, skippedForm: Boolean): Int? {
+        val iso = birthDate?.trim()?.take(10) ?: return null
+        val p = Regex("""(\d{4})-(\d{2})-(\d{2})""").matchEntire(iso)?.groupValues ?: return null
+        val y = p[1].toInt(); val m = p[2].toInt(); val d = p[3].toInt()
+        if (y !in 1900..2100 || m !in 1..12 || d !in 1..31) return null
+        val isDefault = y == 1975 && m == 4 && d == 30 && (skippedForm || name.isNullOrBlank() || name.trim() in DEFAULT_NAMES)
+        if (isDefault) return null
+        return if (birthDateLunar) y else LunarCalendar.jdToLunar(LunarCalendar.jdFromDate(d, m, y)).year
+    }
+
+    fun guessType(vararg texts: String?): EventType? {
+        for (t in texts) {
+            if (t.isNullOrBlank()) continue
+            val raw = t.lowercase()
+            val s = " ${fold(t)} "
+            if (" hop lop " in s || " hop mat " in s) continue
+            when {
+                "giỗ" in raw || "kỵ nhật" in raw || "húy nhật" in raw || "huý nhật" in raw ||
+                    Regex(""" (gio|ky nhat|huy nhat) (ong|ba|bo|me|cha|cu|to|chu|bac|co|di|cau|thim|mo|anh|chi|em|ong ba|noi|ngoai) """).containsMatchIn(s) ||
+                    " ngay gio " in s -> return EventType.GIO
+                Regex(""" (sinh nhat|birthday|thoi noi|day thang|sn) """).containsMatchIn(s) -> return EventType.SINH_NHAT
+                Regex(""" (ky niem|ngay cuoi|anniversary|ngay quen|ngay yeu) """).containsMatchIn(s) -> return EventType.KY_NIEM
+                Regex(""" (cung|le|ram|mung 1|mong 1|tat nien|ong cong|ong tao|dat dai|than tai|giai han|dang sao|cau an|tao quan|vu lan|xa toi) """).containsMatchIn(s) -> return EventType.CUNG_LE
+                Regex(""" (hop|hop dong|khai truong|deadline|phong van|hen|cong viec|lam viec|nop|bao cao|meeting) """).containsMatchIn(s) -> return EventType.CONG_VIEC
+            }
+        }
+        return null
+    }
+
+    private const val MARKED = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ"
+    private const val PLAIN = "aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd"
+
+    /** Bỏ dấu, chữ thường, mọi ký tự khác chữ số và a–z thành một khoảng trắng. */
+    fun fold(s: String): String {
+        val b = StringBuilder(s.length)
+        var gap = false
+        for (ch in s.lowercase()) {
+            val i = MARKED.indexOf(ch)
+            val c = if (i >= 0) PLAIN[i] else ch
+            if (c in 'a'..'z' || c in '0'..'9') { if (gap && b.isNotEmpty()) b.append(' '); gap = false; b.append(c) } else gap = true
+        }
+        return b.toString()
+    }
+
+    fun clock(raw: String?): Int? {
+        val g = Regex("""(\d{1,2}):(\d{2})\s*([AaPpSsCc][MmAaHh])?""").find(raw ?: return null)?.groupValues ?: return null
+        var h = g[1].toInt(); val mi = g[2].toInt()
+        when (g[3].lowercase()) { "pm", "ch" -> if (h < 12) h += 12; "am", "sa" -> if (h == 12) h = 0 }
+        return if (h in 0..23 && mi in 0..59) h * 60 + mi else null
+    }
+
+    private fun categoryTitles(raw: String?): Map<String, String> {
+        val out = HashMap<String, String>()
+        fun walk(v: JsonElement?) {
+            when (v) {
+                is JsonObject -> {
+                    val id = (v["id"] as? JsonPrimitive)?.content.orEmpty()
+                    val title = (v["title"] as? JsonPrimitive)?.content.orEmpty()
+                    if (id.isNotEmpty() && title.isNotEmpty()) out[id] = title
+                    v.values.forEach { walk(it) }
+                }
+                is JsonArray -> v.forEach { walk(it) }
+                is JsonPrimitive -> if (v.isString && (v.content.startsWith("{") || v.content.startsWith("["))) walk(runCatching { Json.parseToJsonElement(v.content) }.getOrNull())
+                else -> {}
+            }
+        }
+        if (raw != null) walk(runCatching { Json.parseToJsonElement(raw) }.getOrNull())
+        return out
+    }
+}

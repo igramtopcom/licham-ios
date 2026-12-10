@@ -314,6 +314,9 @@ struct ThayView: View {
     @ObservedObject private var profile = ProfileStore.shared
     @State private var input = ""
     @State private var confirmNew = false
+    @ObservedObject private var book = ThayBookStore.shared
+    @State private var bookOpen = false
+    @State private var bookFull = false
     @State private var sentInitial = false
     @FocusState private var typing: Bool
 
@@ -348,11 +351,16 @@ struct ThayView: View {
         .navigationBarHidden(true)
         .task {
             chat.screen = screen ?? "Tiện ích"
+            if UserDefaults.standard.string(forKey: "qa_thay_book") == "demo" { bookOpen = true }
             chat.extra = screen == nil ? "" : extra()
             chat.suggestions = suggestions
             await chat.refresh()
             if let q = initial, !q.isEmpty, !sentInitial { sentInitial = true; chat.newChat(); chat.ask(q) }
         }
+        .sheet(isPresented: $bookOpen) { ThayBookView() }
+        .alert("Sổ đã đủ \(ThayBookText.shared.MAX) lời", isPresented: $bookFull) {
+            Button("Đóng", role: .cancel) {}
+        } message: { Text("Xóa bớt lời cũ để lưu thêm.") }
         .alert("Bắt đầu cuộc trò chuyện mới?", isPresented: $confirmNew) {
             Button("Bắt đầu") { chat.newChat() }
             Button("Hủy", role: .cancel) {}
@@ -373,6 +381,11 @@ struct ThayView: View {
                 Text(chat.subtitle).font(LAType.label).foregroundColor(chat.left == 0 || !chat.enabled ? LAColor.ink3 : LAColor.ink2)
             }
             .frame(maxWidth: .infinity)
+            Button { bookOpen = true } label: {
+                Image(systemName: "book.closed").font(.system(size: 17, weight: .semibold)).foregroundColor(LAColor.ink)
+                    .frame(width: 44, height: 44).background(Circle().fill(LAColor.paper))
+            }
+            .buttonStyle(.plain).accessibilityLabel("Sổ lời Thầy")
             if !chat.msgs.isEmpty && !chat.busy && chat.fence < chat.msgs.count {
                 Button { confirmNew = true } label: {
                     Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.ink)
@@ -453,6 +466,13 @@ struct ThayView: View {
                         smallAction("Hỏi lại") { chat.retry() }
                     }
                     if !m.pending && m.error == nil && !m.text.isEmpty {
+                        // Sổ lời Thầy (TH1): lưu lời này kèm câu hỏi ngay trên.
+                        let q = i > 0 && chat.msgs[i - 1].user ? chat.msgs[i - 1].text : ""
+                        let inBook = book.isSaved(q, m.text)
+                        smallAction(inBook ? "Đã lưu vào sổ" : "Lưu") {
+                            if !inBook && !book.save(question: q, answer: m.text, screen: chat.screen) { bookFull = true }
+                        }
+                        .disabled(inBook)
                         ThayCopyAction(text: m.text.replacingOccurrences(of: "**", with: ""))
                         smallAction("Báo sai") { report(i) }
                     }

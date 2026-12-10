@@ -11,14 +11,22 @@ struct MonthGridView: View {
     let onSelect: (Int32) -> Void
     let onMonth: (Int32, Int32) -> Void
     let onClose: () -> Void
+    var birthYear: Int? = nil
+    /// "Xem danh sách" của hàng Tô ngày tốt: mở Xem ngày cho việc đó (tháng và ngày đã tô gửi qua PickFromMonth).
+    var onPick: ((String) -> Void)? = nil
     @Environment(\.tone) private var tone
     @State private var picker = false
     @State private var legendInfo = false
+    @AppStorage("month.highlight") private var highlight = ""
 
     var body: some View {
         let page = MonthPages.shared.of(year: year, month: month)
         let sel = LunarCalendar.shared.jdToDate(jd: selected)
         let selInMonth = sel.year == year && sel.month == month
+        let H = MonthHighlight.shared
+        let hl = H.PURPOSES.first { $0[1] == highlight }
+        let marks = hl.map { MonthMarksCache.of(year: year, month: month, code: $0[1], birthYear: Int32(birthYear ?? 0), today: today) }
+        let markLunar = hl.map { H.isWorship(code: $0[1]) } ?? false
         VStack(spacing: 8) {
             HStack(spacing: 8) {
                 navButton("chevron.left", "Tháng trước") { shift(-1) }
@@ -42,7 +50,8 @@ struct MonthGridView: View {
                     HStack(spacing: 4) {
                         ForEach(w * 7..<w * 7 + 7, id: \.self) { i in
                             let mc = page.cells[i]
-                            DayCell(cell: mc.cell, selected: mc.cell.jd == selected, today: mc.cell.jd == today, inMonth: mc.inMonth) {
+                            DayCell(cell: mc.cell, selected: mc.cell.jd == selected, today: mc.cell.jd == today, inMonth: mc.inMonth,
+                                    marked: mc.inMonth && marks.map { H.has(m: $0, jd: mc.cell.jd) } == true, markLunar: markLunar) {
                                 onSelect(mc.cell.jd)
                             }
                         }
@@ -62,7 +71,12 @@ struct MonthGridView: View {
             .accessibilityAction(named: "Tháng trước") { shift(-1) }
             .accessibilityAction(named: "Tháng sau") { shift(1) }
             legend
-            if selInMonth { SummaryStrip(summary: MonthPages.shared.summary(jd: selected), onClose: onClose) }
+            if selInMonth {
+                SummaryStrip(summary: MonthPages.shared.summary(jd: selected), onClose: onClose,
+                             line: H.summaryLine(jd: selected, birthYear: Int32(birthYear ?? 0),
+                                                 markLabel: marks.map { H.has(m: $0, jd: selected) } == true ? hl?[0] : nil))
+            }
+            highlightBar(hl: hl, marks: marks)
         }
         .sheet(isPresented: $picker) {
             MonthYearSheet(year0: year, month0: month, today: today,
@@ -89,6 +103,47 @@ struct MonthGridView: View {
             Đi chợ, cúng hằng ngày, việc nhà không cần xem chấm.
             """)
         }
+    }
+
+    /// Hàng "Tô ngày tốt": ba việc, chạm để tô (chạm lại để bỏ), kèm một dòng kết quả và lối sang Xem ngày.
+    @ViewBuilder private func highlightBar(hl: [String]?, marks: MonthMarks?) -> some View {
+        let H = MonthHighlight.shared
+        VStack(alignment: .leading, spacing: 6) {
+            FlowLayout(hSpacing: 8, vSpacing: 6) {
+                Text("Tô ngày tốt:").font(LAType.secondary).foregroundColor(LAColor.ink2).frame(minHeight: 44)
+                ForEach(H.PURPOSES, id: \.self) { p in
+                    let on = p[1] == highlight
+                    let lunar = H.isWorship(code: p[1])
+                    let acc = lunar ? LAColor.lunar : tone.acc
+                    Button { highlight = on ? "" : p[1] } label: {
+                        Text(p[0]).font(LAType.secondaryStrong).foregroundColor(acc)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(Capsule().fill(on ? (lunar ? LAColor.gold.opacity(0.2) : tone.accContainer) : LAColor.paper))
+                            .overlay(Capsule().strokeBorder(on ? acc : (lunar ? LAColor.lunar.opacity(0.6) : LAColor.accLine), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(on ? "Đang tô" : "Chưa tô")
+                }
+            }
+            if let hl, let marks {
+                HStack(spacing: 4) {
+                    Text(H.message(m: marks, label: hl[0], code: hl[1], birthYear: Int32(birthYear ?? 0)))
+                        .font(LAType.label).foregroundColor(LAColor.ink2).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                    if let onPick {
+                        Button {
+                            PickFromMonth.pending = PickFromMonth.Request(code: hl[1], year: year, month: month, days: H.sortedDays(m: marks).map { $0.int32Value },
+                                                                          label: hl[0], birthYear: Int32(birthYear ?? 0))
+                            onPick(hl[1])
+                        } label: {
+                            Text("Xem danh sách").font(LAType.secondaryStrong).foregroundColor(tone.acc).lineLimit(1).padding(.horizontal, 8).frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 4)
     }
 
     private func shift(_ by: Int32) {
@@ -154,13 +209,15 @@ struct DowRow: View {
 struct SummaryStrip: View {
     let summary: DaySummaryText
     let onClose: () -> Void
+    /// Dòng đủ (mức chung, theo tuổi, lễ, ngày tô); nil thì dòng chung của lõi.
+    var line: String? = nil
     @Environment(\.tone) private var tone
     @Environment(\.dynamicTypeSize) private var dts
 
     var body: some View {
         let info = VStack(alignment: .leading, spacing: 1) {
             Text("\(summary.title) · \(summary.lunar)").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
-            Text(summary.line).font(LAType.label).foregroundColor(LAColor.ink2)
+            Text(line ?? summary.line).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
         }
         let button = Button(action: onClose) {
             Text("Xem tờ lịch").font(LAType.secondaryStrong).foregroundColor(tone.acc)
@@ -336,5 +393,30 @@ struct FlowLayout: Layout {
         }
         if !cur.items.isEmpty { rows.append(cur) }
         return rows
+    }
+}
+
+/// Ngày tô của mỗi tháng tính một lần (chấm cả tháng bằng bộ chấm của Xem ngày).
+enum MonthMarksCache {
+    private static var cache: [String: MonthMarks] = [:]
+    static func of(year: Int32, month: Int32, code: String, birthYear: Int32, today: Int32) -> MonthMarks {
+        let k = "\(year)-\(month)-\(code)-\(birthYear)-\(today)"
+        if let m = cache[k] { return m }
+        let m = MonthHighlight.shared.marks(year: year, month: month, code: code, birthYear: birthYear, today: today)
+        if cache.count > 40 { cache.removeAll() }
+        cache[k] = m
+        return m
+    }
+}
+
+/// Lời gửi một lần từ "Tô ngày tốt" của lịch tháng sang màn Xem ngày của đúng việc đó (PickFromMonth Android).
+enum PickFromMonth {
+    struct Request { let code: String; let year: Int32; let month: Int32; let days: [Int32]; let label: String; let birthYear: Int32 }
+    static var pending: Request?
+    /// Lấy lời gửi cho việc [code] (rồi xóa); nil khi màn không mở từ lịch tháng.
+    static func take(_ code: String) -> Request? {
+        guard let r = pending, r.code == code else { return nil }
+        pending = nil
+        return r
     }
 }

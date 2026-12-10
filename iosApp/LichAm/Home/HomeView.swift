@@ -38,7 +38,8 @@ struct HomeView: View {
                 if expanded {
                     MonthGridView(year: monthY, month: monthM, selected: jd, today: todayJd,
                                   onSelect: { jd = $0 }, onMonth: { y, m in monthY = y; monthM = m },
-                                  onClose: { withAnimation(.easeInOut(duration: 0.24)) { expanded = false } })
+                                  onClose: { withAnimation(.easeInOut(duration: 0.24)) { expanded = false } },
+                                  birthYear: profile.birthYear, onPick: { code in goCode = "pick:" + code; showGo = true })
                 } else {
                     WeekStrip(cells: s.week, selected: jd, today: todayJd, onSelect: { jd = $0 })
                 }
@@ -113,6 +114,7 @@ struct HomeView: View {
             case "xuat-hanh": PickDaysView(purpose: Purpose.xuatHanh)
             case "la-so": LaSoView()
             case "van-khan": VanKhanView()
+            case let c where c.hasPrefix("pick:"): PickDaysView(purpose: Purpose.companion.ofCode(code: String(c.dropFirst(5))))
             default: PickDaysView(purpose: Purpose.totXauChung)
             }
         }
@@ -215,6 +217,9 @@ struct DayCell: View {
     let selected: Bool
     let today: Bool
     var inMonth: Bool = true
+    /// Ngày đang tô ở "Tô ngày tốt" của lịch tháng; [markLunar] việc thờ cúng (nền vàng nhạt, viền nâu đồng).
+    var marked: Bool = false
+    var markLunar: Bool = false
     let action: () -> Void
     @Environment(\.tone) private var tone
     @ScaledMetric(relativeTo: .caption) private var dot: CGFloat = 7
@@ -244,12 +249,12 @@ struct DayCell: View {
                     }
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 14).fill(selected ? tone.accFill : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(today && !selected ? tone.acc : Color.clear, lineWidth: 1.5))
+            .background(RoundedRectangle(cornerRadius: 14).fill(selected ? tone.accFill : marked ? (markLunar ? LAColor.gold.opacity(0.2) : tone.accContainer) : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(today && !selected ? tone.acc : marked && !selected ? (markLunar ? LAColor.nextBorder : LAColor.accLine) : Color.clear, lineWidth: 1.5))
             .shadow(color: selected ? tone.accFill.opacity(0.4) : .clear, radius: 5, y: 3)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(description)
+        .accessibilityLabel(description + (marked ? ", ngày tốt đang tô" : ""))
         .accessibilityAddTraits(selected ? AccessibilityTraits([.isButton, .isSelected]) : AccessibilityTraits.isButton)
     }
 

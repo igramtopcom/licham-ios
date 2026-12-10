@@ -45,6 +45,8 @@ final class DTStore: ObservableObject {
     @Published var familyAsked: [String] { didSet { d.set(familyAsked, forKey: k("familyAsked")) } }
     @Published var eldersAsked: Bool { didSet { d.set(eldersAsked, forKey: k("eldersAsked")) } }
     @Published var lastCheck: String { didSet { d.set(lastCheck, forKey: k("lastCheck")) } }
+    /// Ngày giờ sinh của bé cho Bát tự, dạng Android ("2026-05-15 14:30;z=Asia/Tokyo;vn"); rỗng là chưa nhập.
+    @Published var born: String { didSet { d.set(born, forKey: k("born")) } }
     @Published private var parents: [String: Int]
 
     private init() {
@@ -77,6 +79,7 @@ final class DTStore: ObservableObject {
         familyAsked = d.stringArray(forKey: "datten.familyAsked") ?? []
         eldersAsked = d.bool(forKey: "datten.eldersAsked")
         lastCheck = d.string(forKey: "datten.lastCheck") ?? ""
+        born = d.string(forKey: "datten.born") ?? ""
         parents = d.dictionary(forKey: "datten.parents") as? [String: Int] ?? [:]
     }
 
@@ -361,6 +364,7 @@ private struct DTPage: View {
         case "surname": DTSurname(engine: engine) { s, head in store.surname = s; store.headOrder = head; back() }
         case "guide": DTGuide()
         case "compare": DTCompare(engine: engine) { go("detail:" + $0) }
+        case "battu": DTBatTu(engine: engine) { go("detail:" + $0) }
         default:
             if top.hasPrefix("detail:") {
                 DTDetail(engine: engine, key: String(top.dropFirst(7)), onAvoid: { go("avoid") })
@@ -469,6 +473,7 @@ private struct DTHome: View {
                 }
             }
         }
+        DTBornCard(open: premium.open("datten")) { if premium.open("datten") { go("battu") } else { plusSoon = true } }
         Button { go("guide") } label: {
             HStack {
                 Text("Cách đặt tên theo truyền thống").font(LAType.emphasis).foregroundColor(LAColor.ink)
@@ -705,9 +710,11 @@ private struct DTResults: View {
         if let menh = store.menh {
             let all = premium.open("datten")
             let wishes = ui.dropWish ? [] : store.wishes
-            let req = D.request(engine: engine, sex: Int32(store.sex), surname: store.surname, headOrder: store.headOrder, menhElement: menh[1], wishes: wishes,
+            let req0 = D.request(engine: engine, sex: Int32(store.sex), surname: store.surname, headOrder: store.headOrder, menhElement: menh[1], wishes: wishes,
                                 middle: store.middle, avoids: store.avoids, rules: store.rules, filterHanh: ui.hanh)
-            let baseKey = "\(store.sex)|\(store.surname)|\(store.headOrder)|\(menh[1])|\(wishes)|\(store.middle)|\(D.encodeAvoids(a: store.avoids))|\(store.near)\(store.ruleMiddle)\(store.docTrai)|\(ui.hanh ?? "")"
+            let dBt = store.decideBt(all)
+            let req = D.withBt(req: req0, bt: dBt)
+            let baseKey = "\(store.born)|\(store.sex)|\(store.surname)|\(store.headOrder)|\(menh[1])|\(wishes)|\(store.middle)|\(D.encodeAvoids(a: store.avoids))|\(store.near)\(store.ruleMiddle)\(store.docTrai)|\(ui.hanh ?? "")"
             let parents = store.parentYears()
             let pWho = parents.map { $0.0.lowercased() }
             let pEl = parents.map { D.parentMenh(year: Int32($0.1))[1] }
@@ -745,7 +752,8 @@ private struct DTResults: View {
             if all && !list.isEmpty {
                 siblingCard
                 filterCard(wishes: wishes, parents: pWho.count, canNoMiddle: canNoMiddle, active: lf.active || ui.noMid)
-                dtSub(lf.active ? "Có \(shownList.count) tên khớp bộ lọc, trong \(list.count) tên hợp mệnh của bé." : D.listLead(n: Int32(list.count), hasWishes: !wishes.isEmpty)).padding(.horizontal, 4)
+                dtSub(lf.active ? "Có \(shownList.count) tên khớp bộ lọc, trong \(list.count) tên hợp mệnh của bé." : D.listLead(n: Int32(list.count), hasWishes: !wishes.isEmpty))
+                if let b = store.fullBt(all) { dtSub(D.btListLead(engine: engine, b: b, menhName: menh[0])).padding(.horizontal, 4) }.padding(.horizontal, 4)
                 if shownList.isEmpty {
                     ZCard(gap: 8) {
                         dtTitle("Chưa có tên khớp bộ lọc")
@@ -801,7 +809,7 @@ private struct DTResults: View {
                     .accessibilityLabel(saved ? "Bỏ lưu tên \(s.full)" : "Lưu tên \(s.full)")
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    if let d = D.decide(engine: engine, s: s, menhElement: menh) {
+                    if let d = D.decide(engine: engine, s: s, menhElement: menh, bt: store.decideBt(premium.open("datten"))) {
                         HStack(alignment: .top, spacing: 8) {
                             DTLevel(level: Int(D.level(d: d)), text: D.levelShort(d: d))
                             Text(d.sentence).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
@@ -1006,7 +1014,8 @@ private struct DTAnalysis: View {
             .clipShape(RoundedRectangle(cornerRadius: 18))
         }
         let tiles = D.tiles(a: a)
-        let d = D.decide(engine: engine, a: a)
+        let fBt = store.fullBt(premium.open("datten"))
+        let d = D.decide(engine: engine, a: a, bt: fBt ?? store.warnBt())
         ZCard(gap: 10) {
             FlowLayout(hSpacing: 14, vSpacing: 8, center: true) {
                 ForEach(Array(tiles.enumerated()), id: \.offset) { _, t in
@@ -1024,7 +1033,7 @@ private struct DTAnalysis: View {
             }
             Text(D.fitText(engine: engine, a: a, d: d)).font(LAType.secondary).foregroundColor(D.hasFit(a: a) || a.noHan ? LAColor.ink : LAColor.ink2)
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
-            if let n = D.middleFitNote(a: a) { dtSub(n).multilineTextAlignment(.center).frame(maxWidth: .infinity) }
+            if let n = D.middleFitNote(a: a, bt: full ? fBt : nil) { dtSub(n).multilineTextAlignment(.center).frame(maxWidth: .infinity) }
         }
         ZCard(gap: 2) {
             dtTitle("Kiểm tra tên")
@@ -1033,7 +1042,7 @@ private struct DTAnalysis: View {
             if !store.hasElders { DTLink(text: "Thêm tên ông bà ›", action: onAvoid) }
         }
         if full {
-            let luan = D.luan(engine: engine, a: a, sex: Int32(store.sex))
+            let luan = D.luan(engine: engine, a: a, sex: Int32(store.sex), bt: fBt)
             if !luan.isEmpty {
                 ZCard(gap: 12) {
                     dtTitle("Luận cả họ tên")
@@ -1070,9 +1079,20 @@ private struct DTAnalysis: View {
             }
             if let mt = D.menhText(a: a, birthJd: Int32(store.birthJd)) {
                 ZCard(gap: 8) {
-                    dtTitle("Hợp mệnh")
+                    dtTitle(D.fitTitle(bt: fBt))
                     Text(mt).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
                     if let u = D.unsureNote(a: a) { dtSub(u) }
+                    if let b = fBt {
+                        let v = D.verdict(engine: engine, a: a, bt: b)
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: v.tone?.boolValue == true ? "checkmark" : "info.circle").font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(v.tone?.boolValue == true ? LAColor.acc : LAColor.ink2).padding(.top, 3)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(v.label).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                                Text(v.full).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
                     let parents = store.parentYears()
                     if !parents.isEmpty {
                         Button { parentsOpen.toggle() } label: {
@@ -1166,11 +1186,14 @@ private struct DTCompare: View {
     let engine: NameEngine
     let onOpen: (String) -> Void
     @ObservedObject private var store = DTStore.shared
+    @ObservedObject private var premium = Premium.shared
     var body: some View {
         let D = DatTenUi.shared
         let names = Array(store.saved.prefix(Int(D.MAX_COMPARE)))
         let list = names.compactMap { D.analyze(engine: engine, name: $0, menhElement: store.menh?[1], avoids: store.avoids, rules: store.rules, choice: store.choiceOf(engine, $0)) }
-        let cmp = D.compare(engine: engine, list: list, sex: Int32(store.sex), hasElders: store.hasElders)
+        let fBt = store.fullBt(premium.open("datten"))
+        let dBt = fBt ?? store.warnBt()
+        let cmp = D.compare(engine: engine, list: list, sex: Int32(store.sex), hasElders: store.hasElders, bt: fBt, decideBt: dBt)
         DTSubHeader(title: "So sánh tên đã lưu", sub: "Đặt \(list.count) tên cạnh nhau theo từng tiêu chí; không chấm điểm.")
         ZCard(gap: 8) {
             dtTitle("Kết luận")
@@ -1180,8 +1203,8 @@ private struct DTCompare: View {
             let cells = list.indices.compactMap { i in D.cell(cmp: cmp, i: Int32(i), c: c).map { (i, $0) } }
             if !cells.isEmpty {
                 ZCard(gap: 4) {
-                    dtTitle(c.label)
-                    if let h = D.critHint(c: c) { dtSub(h) }
+                    dtTitle(D.critTitle(c: c, bt: fBt))
+                    if let h = D.critHint(c: c, expected: fBt?.expected == true) { dtSub(h) }
                     ForEach(cells, id: \.0) { i, cell in
                         Button { onOpen(choiceKey(names[i], store.choiceOf(engine, names[i]))) } label: {
                             HStack(alignment: .top, spacing: 10) {
@@ -1205,8 +1228,8 @@ private struct DTCompare: View {
             }
         }
         // Thiệp ảnh "Ông bà thích tên nào?" kèm chữ (gửi Zalo cho ông bà nhắn lại số tên mình thích).
-        let card = engine.card(list: list, hasElders: store.hasElders, bt: nil)
-        ShareImageButton(label: "Gửi ông bà bình chọn", title: "Tên cho bé", text: D.cardText(engine: engine, list: list, hasElders: store.hasElders)) {
+        let card = engine.card(list: list, hasElders: store.hasElders, bt: dBt)
+        ShareImageButton(label: "Gửi ông bà bình chọn", title: "Tên cho bé", text: D.cardText(engine: engine, list: list, hasElders: store.hasElders, bt: dBt)) {
             DatTenShareCard(card: card)
         }
     }
@@ -1396,5 +1419,308 @@ private struct DTGuide: View {
                 Text(g.text).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+// MARK: - Bát tự của bé
+
+extension DTStore {
+    var bornValue: BatTuUi.Born? { born.isEmpty ? nil : BatTuUi.shared.decode(s: born) }
+    /// Bát tự bản đầy đủ (ngày giờ sinh ở màn Bát tự); hết quyền thì ngày giờ vẫn lưu nhưng không dùng.
+    func fullBt(_ open: Bool) -> BatTu? { open ? bornValue.map(dtBatTu) : nil }
+    /// Lời cảnh báo mùa sinh, miễn phí: lấy ngày giờ ở màn Bát tự, không có thì ngày sinh hay dự sinh ở Tìm tên.
+    func warnBt() -> BatTu? {
+        if let b = bornValue { return dtBatTu(b) }
+        return birthJd > 0 ? BatTuUi.shared.fromJd(jd: Int32(birthJd), today: AppZone.todayJd()) : nil
+    }
+    func decideBt(_ open: Bool) -> BatTu? { fullBt(open) ?? warnBt() }
+    /// Ngày sinh cũng thành ngày sinh của bé cho hợp mệnh (như Android).
+    func setBorn(_ b: BatTuUi.Born?) {
+        born = b.map { BatTuUi.shared.encode(b: $0) } ?? ""
+        if let b { birthJd = Int(b.jd) }
+    }
+}
+
+/// Độ lệch UTC thật nơi sinh ở nước ngoài lúc đó (chưa rõ giờ thì lúc giữa trưa) và phần giờ mùa hè, theo phút.
+private func dtZone(_ b: BatTuUi.Born) -> (real: Int32, dst: Int32) {
+    guard b.abroad, let tz = TimeZone(identifier: b.place) else { return (420, 0) }
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = tz
+    let has = b.hour >= 0
+    guard let dt = cal.date(from: DateComponents(year: Int(b.year), month: Int(b.month), day: Int(b.day), hour: has ? Int(b.hour) : 12, minute: has ? Int(b.minute) : 0)) else { return (420, 0) }
+    return (Int32(tz.secondsFromGMT(for: dt) / 60), Int32(tz.daylightSavingTimeOffset(for: dt) / 60))
+}
+
+func dtBatTu(_ b: BatTuUi.Born) -> BatTu {
+    let z = dtZone(b)
+    return BatTuUi.shared.batTu(b: b, today: AppZone.todayJd(), realOffset: z.real, dstMinutes: z.dst)
+}
+
+/// Thẻ ở màn đầu: bé đã chào đời thì nhập ngày giờ sinh để xem bát tự (phần đầy đủ).
+private struct DTBornCard: View {
+    let open: Bool
+    let onOpen: () -> Void
+    @ObservedObject private var store = DTStore.shared
+    var body: some View {
+        let U = BatTuUi.shared
+        let today = AppZone.todayJd()
+        let b = store.bornValue
+        ZCard(gap: 6) {
+            dtTitle(U.cardTitle(b: b, today: today))
+            if let b {
+                let bt = dtBatTu(b)
+                Text(U.cardMain(b: b, bt: bt, placeLabel: LaSoUi.shared.abroadLabel(place: b.place))).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                dtSub(U.cardSub(bt: bt))
+            } else {
+                Text(U.CARD_EMPTY).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            ZTonal(text: U.cardButton(b: b, today: today), action: onOpen)
+            if !open { dtSub("Có ở bản đầy đủ Đặt tên cho con.") }
+        }
+    }
+}
+
+/// Bát tự của bé: nhập ngày giờ sinh dương lịch (hoặc chưa rõ giờ), xem tứ trụ, số chữ mỗi hành, chữ nên ưu tiên.
+private struct DTBatTu: View {
+    let engine: NameEngine
+    let onOpen: (String) -> Void
+    @ObservedObject private var store = DTStore.shared
+    @State private var pickDate = false
+    @State private var pickTime = false
+    @State private var pickPlace = false
+
+    var body: some View {
+        let U = BatTuUi.shared
+        let today = AppZone.todayJd()
+        let b = store.bornValue
+        let expected = b.map { U.expected(b: $0, today: today) } ?? false
+        DTSubHeader(title: "Bát tự của bé", sub: "Tám chữ can chi của năm, tháng, ngày, giờ sinh.")
+        ZCard(gap: 10) {
+            field("Ngày sinh hoặc dự sinh (dương lịch)", value: b.map { "\($0.day)/\($0.month)/\($0.year)" }, empty: "Chọn ngày", action: b == nil ? "Chọn" : "Đổi") { pickDate = true }
+            if expected {
+                dtSub("Đây là ngày dự sinh: app xem trước theo mùa sinh.")
+            } else {
+                field("Giờ sinh", value: b.flatMap { $0.hour >= 0 ? "\($0.hour):" + String(format: "%02d", Int($0.minute)) : nil }, empty: "Chưa rõ giờ",
+                      action: (b?.hour ?? -1) >= 0 ? "Đổi" : "Thêm giờ", enabled: b != nil) { pickTime = true }
+                if let b, b.hour >= 0 { DTChip(text: "Chưa rõ giờ", on: false) { store.setBorn(U.withHour(b: b, hour: -1, minute: 0)) } }
+                dtSub("Nhập giờ đồng hồ nơi bé sinh. Bé sinh ở nước ngoài thì nhập giờ ở đó, không đổi ra giờ Việt Nam. Chưa rõ giờ thì chỉ xét sáu chữ.")
+                if let b { place(b) }
+            }
+        }
+        if let b {
+            result(b)
+        } else {
+            dtSub("Ngày giờ sinh chỉ lưu trên máy này, trong Đặt tên cho con.").padding(.horizontal, 4)
+        }
+        Color.clear.frame(height: 1)
+            .sheet(isPresented: $pickDate) {
+                ZBirthSheet(start: b?.jd ?? today, showSign: false, action: "Chọn ngày này") { jd in
+                    let d = LunarCalendar.shared.jdToDate(jd: jd)
+                    store.setBorn(b.map { U.withDate(b: $0, year: d.year, month: d.month, day: d.day) } ?? U.born(year: d.year, month: d.month, day: d.day))
+                }
+            }
+            .sheet(isPresented: $pickTime) {
+                if let b { DTTimeSheet(hour: b.hour >= 0 ? Int(b.hour) : 12, minute: Int(b.minute)) { h, m in store.setBorn(U.withHour(b: b, hour: Int32(h), minute: Int32(m))) } }
+            }
+            .sheet(isPresented: $pickPlace) {
+                LSCitySheet(title: "Nơi bé sinh ở nước ngoài") { z in if let b = store.bornValue { store.setBorn(U.withPlace(b: b, place: z)) } }
+            }
+    }
+
+    @ViewBuilder private func place(_ b: BatTuUi.Born) -> some View {
+        let U = BatTuUi.shared
+        if !b.abroad {
+            HStack {
+                (Text("Nơi sinh  ").bold() + Text("Việt Nam")).font(LAType.secondary).foregroundColor(LAColor.ink)
+                Spacer()
+                DTLink(text: "Sinh ở nước ngoài?") { pickPlace = true }
+            }
+        } else {
+            let label = LaSoUi.shared.abroadLabel(place: b.place)
+            field("Nơi sinh", value: label, empty: "", action: "Đổi") { pickPlace = true }
+            if b.hour >= 0 {
+                Toggle(isOn: Binding(get: { b.toVn }, set: { store.setBorn(U.withToVn(b: b, on: $0)) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Đổi sang giờ Việt Nam").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                        dtSub("Mặc định tính theo giờ nơi sinh")
+                    }
+                }
+                .tint(LAColor.accFill).frame(minHeight: 52)
+                let dst = dtZone(b).dst
+                if let note = U.dstNote(b: b, today: AppZone.todayJd(), placeLabel: label, dstMinutes: dst) {
+                    dtSub(note)
+                    Toggle(isOn: Binding(get: { b.dstBack }, set: { store.setBorn(U.withDst(b: b, on: $0)) })) {
+                        Text(U.dstSwitch(dstMinutes: dst)).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                    }
+                    .tint(LAColor.accFill).frame(minHeight: 52)
+                }
+            }
+            DTLink(text: "Sinh ở Việt Nam") { store.setBorn(U.withPlace(b: b, place: "")) }
+        }
+    }
+
+    @ViewBuilder private func result(_ b: BatTuUi.Born) -> some View {
+        let U = BatTuUi.shared
+        let D = DatTenUi.shared
+        let bt = dtBatTu(b)
+        let menh = U.menh(bt: bt)
+        let saved = store.saved.compactMap { D.analyze(engine: engine, name: $0, menhElement: menh[1], avoids: store.avoids, rules: store.rules, choice: store.choiceOf(engine, $0)) }
+        let req = D.request(engine: engine, sex: Int32(store.sex), surname: store.surname, headOrder: store.headOrder, menhElement: menh[1], wishes: store.wishes,
+                            middle: store.middle, avoids: store.avoids, rules: store.rules, filterHanh: nil)
+        let r = U.reading(engine: engine, bt: bt, saved: saved, req: req)
+        ZCard(gap: 10) {
+            dtTitle("Tứ trụ")
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(Array(U.pillars(bt: bt).enumerated()), id: \.offset) { _, col in
+                    VStack(spacing: 6) {
+                        Text(col[0]).font(LAType.label).foregroundColor(LAColor.ink2).lineLimit(1)
+                        if col.count == 2 {
+                            Text(col[1]).font(LAType.secondary).foregroundColor(LAColor.ink3).multilineTextAlignment(.center)
+                        } else {
+                            Text(col[1]).font(LAType.bodyStrong).foregroundColor(LAColor.ink).lineLimit(1)
+                            DTElDot(hanh: col[2])
+                            Text(col[3]).font(LAType.bodyStrong).foregroundColor(LAColor.ink).lineLimit(1)
+                            DTElDot(hanh: col[4])
+                        }
+                    }
+                    .padding(.vertical, 10).padding(.horizontal, 4).frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2))
+                }
+            }
+            .accessibilityElement(children: .combine)
+            dtSub(U.pillarsNote(bt: bt))
+        }
+        ZCard(gap: 8) {
+            dtTitle(U.countsTitle(bt: bt))
+            if !bt.expected {
+                let total = max(1, Int(U.total(bt: bt)))
+                ForEach(U.HANH, id: \.self) { h in
+                    let n = Int(U.count(bt: bt, hanh: h))
+                    HStack(spacing: 10) {
+                        DTElDot(hanh: h).frame(width: 72, alignment: .leading)
+                        Text(n == 0 ? "thiếu" : "\(n)").font(LAType.secondaryStrong).foregroundColor(n == 0 ? LAColor.lunar : LAColor.ink).lineLimit(1).frame(minWidth: 40, alignment: .leading)
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(LAColor.paper2)
+                                if n > 0 { Capsule().fill(tuElementColor(h)).frame(width: g.size.width * CGFloat(n) / CGFloat(total)) }
+                            }
+                        }
+                        .frame(height: 10)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            ForEach(r.lines, id: \.self) { Text($0).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true) }
+        }
+        if let ml = r.menhLine {
+            ZCard(gap: 6) {
+                dtTitle(U.menhTitle(r: r))
+                Text(ml).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        ZCard(gap: 8) {
+            dtTitle("Chữ nên ưu tiên")
+            Text(r.boostLine).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+            if !r.saved.isEmpty {
+                Divider().overlay(LAColor.line)
+                Text("Tên đã lưu").font(LAType.secondaryStrong).foregroundColor(LAColor.ink).padding(.top, 6)
+                ForEach(r.saved, id: \.name) { sb in
+                    Button { onOpen(choiceKey(sb.name, store.choiceOf(engine, sb.name))) } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: sb.hit ? "checkmark" : "info.circle").font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(sb.hit ? LAColor.acc : LAColor.ink2).frame(width: 18).padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(sb.name).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                                Text(sb.text).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.vertical, 6).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Xem chi tiết")
+                    let alts = U.alts(engine: engine, sb: sb)
+                    if !alts.isEmpty {
+                        FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
+                            ForEach(alts, id: \.self) { a in DTChip(text: a[0], on: false) { onOpen(choiceKey(a[1], "0=" + a[2])) } }
+                        }
+                    }
+                }
+            }
+            if !r.picks.isEmpty {
+                Divider().overlay(LAColor.line)
+                Text(r.picksLine ?? "").font(LAType.secondaryStrong).foregroundColor(LAColor.ink).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
+                ForEach(r.picks, id: \.full) { s in
+                    let row = U.pick(engine: engine, r: r, s: s, bt: bt)
+                    Button { onOpen(choiceKey(s.full, DatTenUi.shared.suggestionChoice(s: s))) } label: {
+                        HStack(spacing: 12) {
+                            DTSonTile(han: row[0].isEmpty ? nil : row[0], size: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(s.full).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                                if !row[1].isEmpty { dtSub(row[1]) }
+                                dtSub(row[2])
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(LAColor.ink3)
+                        }
+                        .padding(.vertical, 4).frame(minHeight: 56).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Xem chi tiết")
+                }
+            }
+        }
+        ZCard(gap: 6) {
+            Text(U.FOOT_TITLE).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+            dtSub(U.foot(bt: bt))
+        }
+        ZTonal(text: "Xóa ngày giờ sinh đã nhập") { store.setBorn(nil) }
+        Color.clear.frame(height: 60)
+    }
+
+    private func field(_ label: String, value: String?, empty: String, action: String, enabled: Bool = true, tap: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+            Button(action: tap) {
+                HStack {
+                    Text(value ?? empty).font(LAType.body).foregroundColor(value != nil ? LAColor.ink : LAColor.ink3)
+                    Spacer()
+                    Text(action).font(LAType.secondaryStrong).foregroundColor(enabled ? LAColor.acc : LAColor.ink3)
+                }
+                .padding(.horizontal, 14).frame(minHeight: 52)
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(LAColor.line, lineWidth: 1.5))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(!enabled)
+        }
+    }
+}
+
+/// Giờ sinh: bánh xe giờ phút 24 giờ.
+private struct DTTimeSheet: View {
+    let onDone: (Int, Int) -> Void
+    @State private var date: Date
+    @Environment(\.dismiss) private var dismiss
+    init(hour: Int, minute: Int, onDone: @escaping (Int, Int) -> Void) {
+        self.onDone = onDone
+        _date = State(initialValue: Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date())
+    }
+    var body: some View {
+        NavigationStack {
+            DatePicker("Giờ sinh", selection: $date, displayedComponents: .hourAndMinute)
+                .datePickerStyle(.wheel).labelsHidden().environment(\.locale, Locale(identifier: "vi_VN"))
+                .frame(maxWidth: .infinity)
+                .navigationTitle("Giờ sinh").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Xong") {
+                            let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+                            onDone(c.hour ?? 12, c.minute ?? 0); dismiss()
+                        }
+                    }
+                }
+        }
+        .presentationDetents([.medium])
     }
 }

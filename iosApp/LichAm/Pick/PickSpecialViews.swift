@@ -287,6 +287,8 @@ struct PickYearsCard: View {
     let b: PickPages.YearsBlock
     let engagement: Bool
     @Binding var dongChi: Bool
+    /// Bản đầy đủ của Cưới hỏi: xem ngay ngày tốt của năm đó (mốc xa nhất, chỉ năm đó).
+    var onYear: ((Int32) -> Void)? = nil
 
     var body: some View {
         SPaper {
@@ -318,6 +320,16 @@ struct PickYearsCard: View {
                         }
                     }
                     ForEach(y.notes, id: \.self) { Text($0).font(LAType.label).foregroundColor(LAColor.ink3) }
+                    if let onYear, y.goodDays > 0 {
+                        Button { onYear(y.lunarYear) } label: {
+                            HStack(spacing: 3) {
+                                Text("Xem ngày tốt năm \(y.name)").font(LAType.secondaryStrong)
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                            }
+                            .foregroundColor(LAColor.acc).frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)

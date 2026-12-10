@@ -11,6 +11,7 @@ struct DataView: View {
     @State private var file: URL?
     @State private var importing = false
     @State private var pending: BackupContent?
+    @State private var pendingBook: String?
     @State private var message: String?
     @State private var confirmDelete = false
     @AppStorage("backup.lastExport") private var lastExport: Double = 0
@@ -125,10 +126,11 @@ struct DataView: View {
         for (k, v) in d.dictionaryRepresentation() where k.hasPrefix("vk.e:") || k.hasPrefix("vk.b:") {
             if let m = v as? [String: String], !m.isEmpty { vk[String(k.dropFirst(3))] = Self.json(m) }
         }
-        let text = BackupFile.shared.export(events: events.events, name: profile.name, gender: Int32(profile.genderCode),
+        var text = BackupFile.shared.export(events: events.events, name: profile.name, gender: Int32(profile.genderCode),
                                             birthYear: Int32(profile.birthYear ?? 0), vk: vk,
                                             family: FamilyStore.shared.raw, keep: d.string(forKey: "backup.keep") ?? "",
                                             at: Int64(Date().timeIntervalSince1970 * 1000))
+        if let book = d.string(forKey: "thaybook.items"), !book.isEmpty { text = BackupFile.shared.withThayBook(file: text, items: book) }
         let s = LunarCalendar.shared.jdToDate(jd: AppZone.todayJd())
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(BackupFile.shared.fileName(y: s.year, m: s.month, d: s.day))
         do { try text.write(to: url, atomically: true, encoding: .utf8); file = url } catch { file = nil }
@@ -153,6 +155,7 @@ struct DataView: View {
             message = "Tệp này không phải tệp sao lưu của Lịch Âm."
             return
         }
+        pendingBook = BackupFile.shared.thayBook(raw: raw)
         pending = c
     }
 
@@ -178,6 +181,7 @@ struct DataView: View {
             d.set(cur, forKey: key)
         }
         VanKhanPrefs.shared.reload()
+        if let b = pendingBook { ThayBookStore.shared.merge(json: b) }
         let old = d.string(forKey: "backup.keep") ?? ""
         d.set(old.isEmpty ? c.keep : BackupFile.shared.mergeKeep(old: old, new: c.keep), forKey: "backup.keep")
         message = BackupFile.shared.mergeLine(events: Int32(added), profile: filled, family: Int32(addedFamily))

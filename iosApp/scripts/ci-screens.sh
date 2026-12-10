@@ -239,6 +239,10 @@ xshot dt-results light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -q
 xshot dt-results-full dark large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen results -qa_plus plus
 xshot dt-check light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen check -qa_dt_check "Nguyễn Minh Châu"
 xshot dt-check-full light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen check -qa_dt_check "Trần Gia Bảo" -qa_plus plus
+xshot dt-battu light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen battu -qa_plus plus -qa_dt_saved 1 -datten.born "2026-05-15 14:30"
+xshot dt-battu-abroad dark large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen battu -qa_plus plus -datten.born "2026-07-02 09:15;z=Europe/Berlin"
+xshot home-month-hl light large 2026-12-09 10 -qa_month open -month.highlight CUU_MANG
+xshot home-month-hl-dark dark large 2026-12-09 10 -qa_month open -month.highlight XUAT_HANH
 xshot dt-avoid light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen avoid
 xshot dt-compare light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_saved 1 -qa_dt_screen compare -qa_plus plus
 xshot dt-card light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_saved 1 -qa_dt_screen compare -qa_plus plus -qa_share_card "Gửi ông bà bình chọn"
@@ -248,6 +252,8 @@ xshot ls-list light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed
 xshot ls-new light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen new
 xshot ls-free light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_intro 1 -qa_ls_screen chart:seed
 xshot ls-full light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_read 1 -qa_plus plus -qa_ls_screen chart:seed
+xshot ls-ask light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_read 1 -qa_plus plus -qa_ls_screen chart:seed -qa_ls_scroll ask -laso.worries.seed "(cong_viec,tinh_cam=1)"
+xshot ls-ask-free light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_intro 1 -qa_ls_screen chart:seed -qa_ls_scroll ask -laso.worries.seed "(tien_bac)"
 xshot ls-grid light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen chart:seed:grid
 xshot ls-grid-dark dark large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_year 1 -qa_ls_screen chart:seed:grid
 xshot ls-story light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen 'chart:seed>story:seed:0'
@@ -301,6 +307,7 @@ xshot th-chat light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo chat
 xshot th-dark dark large 2026-12-09 10 -qa_tab 2 -qa_thay_demo thinking
 xshot th-error light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo error
 xshot th-off light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo off
+xshot th-book light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo chat -qa_thay_book demo
 xshot th-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_thay_demo chat
 xshot wg-light light large 2026-12-09 10 -qa_tab 2 -qa_widget 1
 xshot wg-dark dark large 2027-02-06 9 -qa_tab 2 -qa_widget 1
