@@ -11,12 +11,23 @@ struct DayDetailView: View {
     @State private var compact = false
     @State private var reading: PrayerOpen?
     @Environment(\.dynamicTypeSize) private var dts
+    @ObservedObject private var profile = ProfileStore.shared
+    /// Chế độ Theo tuổi (có năm sinh thì mở sẵn, như Android).
+    @State private var mine = true
+    /// Tuổi đang xem tạm (không ghi đè năm sinh); nil là tuổi của mình.
+    @State private var viewYear: Int? = nil
+    @State private var recentYears: [Int] = []
+    @State private var otherAge = false
+    @State private var editBirth = false
 
     private static let weekdays = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"]
     private static let weekdaysShort = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
 
     var body: some View {
         let d = DayDetails.shared.of(jd: jd, todayJd: todayJd, hour: AppZone.hour(), minute: AppZone.minute())
+        let shownYear: Int? = profile.birthYear.map { viewYear ?? $0 }
+        let p: DayDetailPersonal? = shownYear.map { DayDetailPersonals.shared.of(jd: jd, todayJd: todayJd, birthYear: Int32($0)) }
+        let mp: DayDetailPersonal? = mine ? p : nil
         let tone: Tone = d.tetMode ? .tet : .normal
         ScrollViewReader { proxy in
             ScrollView {
@@ -25,16 +36,21 @@ struct DayDetailView: View {
                         .background(GeometryReader { g in
                             Color.clear.preference(key: DateCardBottom.self, value: g.frame(in: .named("detail")).maxY)
                         })
-                    DetailSummaryCard(d: d,
+                    DetailSummaryCard(d: d, p: p, mine: $mine,
+                                      ages: profile.birthYear.map { by in
+                                          AnyView(DetailAgeChips(mine: by, shown: shownYear ?? by, recents: recentYears,
+                                                                 onPick: { pickYear($0) }, onOther: { otherAge = true }))
+                                      },
                                       onHours: { withAnimation { proxy.scrollTo("hours", anchor: .top) } },
                                       onTravel: { withAnimation { proxy.scrollTo("travel", anchor: .top) } })
+                    if let pp = mp { DetailCompatCard(p: pp, onOther: { otherAge = true }).id("compat") }
                     if let p = DayDetailText.shared.prayers(jd: jd) {
                         DetailPrayerCard(p: p) { reading = PrayerOpen(id: $0, tab: 0) }
                     }
-                    DetailTasksCard(d: d)
+                    DetailTasksCard(d: d, p: mp)
                     DetailHoursCard(d: d).id("hours")
-                    DetailTravelCard(d: d, today: todayJd, onDay: { jd = $0 }).id("travel")
-                    DetailLookupCard(d: d).id("lookup")
+                    DetailTravelCard(d: d, p: mp, today: todayJd, onDay: { jd = $0 }).id("travel")
+                    DetailLookupCard(d: d, p: p, mine: mine).id("lookup")
                     Text("Thông tin mang tính tham khảo theo lịch truyền thống.")
                         .font(LAType.label).foregroundColor(LAColor.ink3)
                         .frame(maxWidth: .infinity).padding(.top, 4)
@@ -96,9 +112,21 @@ struct DayDetailView: View {
             }
         }
         .sheet(isPresented: $picking) { DetailDatePicker(jd: jd) { jd = $0 } }
+        .sheet(isPresented: $otherAge) {
+            OtherAgeSheet(initial: shownYear ?? 1990, recents: recentYears, onPick: { pickYear($0) },
+                          onOwnYear: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { editBirth = true } })
+        }
+        .sheet(isPresented: $editBirth) { EditProfileSheet() }
         .sheet(item: $reading) { r in PrayerSheet(id: r.id, jd: jd, tab: r.tab) }
         .environment(\.tone, tone)
         .tint(tone.acc)
+    }
+
+    /// Chọn tuổi xem tạm: tuổi của mình thì bỏ xem tạm; tuổi khác ghi vào "vừa xem" (tối đa 3, trong phiên này).
+    private func pickYear(_ y: Int) {
+        viewYear = y == profile.birthYear ? nil : y
+        if y != profile.birthYear { recentYears = Array(([y] + recentYears.filter { $0 != y }).prefix(3)) }
+        mine = true
     }
 
     private func shareText(_ d: DayDetailGeneral) -> String {
@@ -307,16 +335,22 @@ struct DeityMark: View {
 
 struct DetailSummaryCard: View {
     let d: DayDetailGeneral
+    var p: DayDetailPersonal? = nil
+    var mine: Binding<Bool> = .constant(false)
+    var ages: AnyView? = nil
     let onHours: () -> Void
     let onTravel: () -> Void
     @State private var notesOpen = false
     @State private var howOpen = false
     @State private var gradeInfo = false
+    @State private var editBirth = false
     @Environment(\.tone) private var tone
     @ScaledMetric(relativeTo: .body) private var ring: CGFloat = 44
 
     var body: some View {
-        let level = d.grade.ordinal
+        let up: DayDetailPersonal? = mine.wrappedValue ? p : nil
+        let g = up?.grade ?? d.grade
+        let level = g.ordinal
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 0) {
                 Text("Tóm tắt ngày").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
@@ -325,30 +359,36 @@ struct DetailSummaryCard: View {
                 }
                 .buttonStyle(.plain).accessibilityLabel("Về đánh giá ngày")
             }
+            if let pp = p {
+                DetailSegmented(options: ["Chung", "Theo tuổi"], selected: Binding(get: { mine.wrappedValue ? 1 : 0 }, set: { mine.wrappedValue = $0 == 1 }),
+                                subs: [d.grade.label, pp.grade.label])
+            }
+            if up != nil, let a = ages { a }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 12) {
                     GradeRing(segments: Int(level) + 1, level: level, size: min(ring, 64))
                     VStack(alignment: .leading, spacing: 0) {
                         Text("ĐÁNH GIÁ NGÀY").font(LAType.caps).kerning(0.6).foregroundColor(LAColor.ink3)
-                        Text(d.grade.dayTitle).font(LAType.scoreLabel).foregroundColor(LAColor.ink)
+                        Text(up.map { "\(g.dayTitle) với tuổi \($0.birthLabel)" } ?? g.dayTitle).font(LAType.scoreLabel).foregroundColor(LAColor.ink)
                     }
                 }
-                Text(d.reason).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
-                if !d.gradeAdvice.isEmpty {
-                    Text(d.gradeAdvice).font(LAType.label.italic()).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
+                Text(up?.reason ?? d.reason).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                let adv = up?.gradeAdvice ?? d.gradeAdvice
+                if !adv.isEmpty {
+                    Text(adv).font(LAType.label.italic()).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Hairline()
-            let nen = DayDetailText.shared.nen(d: d)
+            let nen = up.map { DayDetailText.shared.nenFor(p: $0) } ?? DayDetailText.shared.nen(d: d)
             QuickRow(label: nen.a, text: Text(nen.b))
-            let avoid = DayDetailText.shared.avoidLines(d: d)
+            let avoid = up.map { DayDetailText.shared.avoidLinesFor(p: $0) } ?? DayDetailText.shared.avoidLines(d: d)
             if !avoid.isEmpty {
                 QuickRow(label: "Nên tránh", text: avoidText(avoid))
             }
             if !d.issues.isEmpty {
                 QuickRow(label: "Ngày kỵ", text: Text(d.issues.map { $0.title }.joined(separator: " · ")).font(LAType.secondaryStrong))
             }
-            let meanings = DayDetailText.shared.meanings(d: d)
+            let meanings = up.map { DayDetailText.shared.meaningsFor(d: d, p: $0) } ?? DayDetailText.shared.meanings(d: d)
             if !meanings.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     ExpandButton(text: notesOpen ? "Thu gọn" : "Xem ý nghĩa", open: notesOpen, strong: false) {
@@ -374,22 +414,37 @@ struct DetailSummaryCard: View {
             QuickRow(label: "Hướng tốt", text: goodDirs(), onTap: onTravel)
             QuickRow(label: "Tuổi xung", text: Text(DayDetailText.shared.ageConflict(d: d)))
             Hairline()
-            ExpandButton(text: "Vì sao ngày này \(d.grade.label.lowercased())?", open: howOpen) {
+            ExpandButton(text: "Vì sao ngày này \(g.label.lowercased())?", open: howOpen) {
                 withAnimation(.easeInOut(duration: 0.2)) { howOpen.toggle() }
             }
             .padding(.vertical, -6)
             if howOpen {
-                ForEach(d.parts.indices, id: \.self) { i in
-                    PartBar(label: d.parts[i].label, hint: DayDetailText.shared.partHint(d: d, i: Int32(i)), value: d.parts[i].value)
+                let parts = up?.parts ?? d.parts
+                ForEach(parts.indices, id: \.self) { i in
+                    PartBar(label: parts[i].label, hint: up.map { DayDetailText.shared.partHintFor(d: d, p: $0, i: Int32(i)) } ?? DayDetailText.shared.partHint(d: d, i: Int32(i)), value: parts[i].value)
                 }
                 HStack(spacing: 0) {
                     Text("Đánh giá do Lịch Âm tổng hợp, mang tính tham khảo · ").font(LAType.label).foregroundColor(LAColor.ink3)
                     Button("Tìm hiểu thêm") { gradeInfo = true }.font(LAType.labelStrong).foregroundColor(tone.acc).buttonStyle(.plain)
                 }
             }
+            if p == nil {
+                Hairline()
+                Button { editBirth = true } label: {
+                    HStack(spacing: 4) {
+                        Text("Ngày này hợp tuổi bạn không?").font(LAType.secondary).foregroundColor(LAColor.ink2).frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Nhập năm sinh").font(LAType.secondaryStrong).foregroundColor(tone.acc).lineLimit(1).fixedSize()
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(tone.acc)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, -6)
+            }
         }
         .card()
         .sheet(isPresented: $gradeInfo) { GradeInfoSheet() }
+        .sheet(isPresented: $editBirth) { EditProfileSheet() }
     }
 
     private var labelWidth: CGFloat { 84 }
@@ -400,7 +455,8 @@ struct DetailSummaryCard: View {
             if i > 0 { t = t + Text("\n") }
             t = t + Text(a.a).font(LAType.secondaryStrong).foregroundColor(LAColor.ink) + Text(" (\(a.b))").foregroundColor(LAColor.ink2)
         }
-        if d.avoid.count > 3 { t = t + Text("\nXem thêm ở Điểm theo việc").foregroundColor(LAColor.ink3) }
+        let n = (mine.wrappedValue ? p?.avoid.count : nil) ?? d.avoid.count
+        if n > 3 { t = t + Text("\nXem thêm ở Điểm theo việc").foregroundColor(LAColor.ink3) }
         return t
     }
 
@@ -538,14 +594,15 @@ struct DetailPrayerCard: View {
 
 struct DetailTasksCard: View {
     let d: DayDetailGeneral
+    var p: DayDetailPersonal? = nil
     @State private var all = false
     var body: some View {
-        let items = d.purposes
+        let items = p?.purposes ?? d.purposes
         let shown = all ? items : Array(items.filter { !$0.excluded }.sorted { $0.score > $1.score }.prefix(5))
         let grades = items.map { $0.excluded ? nil : HomeTextKt.gradeOf(score: $0.score, hacDao: d.deity.isHacDao) }
         let same = !grades.isEmpty && grades.allSatisfy { $0 != nil && $0 == grades.first! }
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(text: "Điểm theo việc")
+            SectionTitle(text: p.map { "Điểm theo việc · tuổi \($0.birthLabel)" } ?? "Điểm theo việc")
             if same && !all, let g = grades.first ?? nil {
                 Text("Cả \(items.count) việc đều ở mức \(g.label.lowercased()). Mở danh sách để tìm ngày tốt hơn cho từng việc.")
                     .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
@@ -576,6 +633,70 @@ struct DetailTasksCard: View {
             }
         }
         .card()
+    }
+}
+
+// MARK: - Ngày này với tuổi (CompatCard Android)
+
+/// Thiên can, địa chi, nạp âm của ngày so với tuổi; màu hợp, màu kỵ theo mệnh.
+struct DetailCompatCard: View {
+    let p: DayDetailPersonal
+    var onOther: () -> Void = {}
+    @Environment(\.tone) private var tone
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionTitle(text: "Ngày này với tuổi \(p.birthLabel)")
+                Spacer(minLength: 8)
+                Button("Xem tuổi khác", action: onOther).font(LAType.secondaryStrong).foregroundColor(tone.acc).buttonStyle(.plain)
+                    .frame(minHeight: 44).fixedSize()
+            }
+            .padding(.vertical, -8)
+            ForEach(Array(p.lines.enumerated()), id: \.offset) { i, line in
+                if i > 0 { Hairline() }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(line.title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(line.verdict).font(LAType.labelStrong).foregroundColor(line.tone > 0 ? LAColor.acc : line.tone < 0 ? LAColor.red : LAColor.ink2)
+                            .lineLimit(1).fixedSize()
+                    }
+                    Text(line.body).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !p.goodColors.isEmpty {
+                Hairline()
+                FlowLayout(hSpacing: 10, vSpacing: 6, center: false) {
+                    Text("Màu hợp").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                    ForEach(p.goodColors, id: \.self) { name in
+                        HStack(spacing: 5) {
+                            Circle().fill(Self.swatch(name)).frame(width: 14, height: 14).overlay(Circle().stroke(LAColor.ink.opacity(0.12), lineWidth: 1))
+                            Text(name).font(LAType.label).foregroundColor(LAColor.ink2)
+                        }
+                    }
+                }
+                if !p.badColors.isEmpty {
+                    Text("Kỵ màu \(p.badColors.map { $0.lowercased() }.joined(separator: ", ")).").font(LAType.label).foregroundColor(LAColor.ink3)
+                }
+            }
+        }
+        .card()
+    }
+
+    static func swatch(_ name: String) -> Color {
+        switch name {
+        case "Đỏ": return Color(hex: 0xC0392B)
+        case "Hồng": return Color(hex: 0xE48AA4)
+        case "Tím": return Color(hex: 0x8E44AD)
+        case "Vàng": return Color(hex: 0xC9962C)
+        case "Nâu": return Color(hex: 0x8D6E4C)
+        case "Trắng": return Color(hex: 0xF7F4EC)
+        case "Xám": return Color(hex: 0x9A9A96)
+        case "Đen": return Color(hex: 0x222222)
+        case "Xanh dương": return Color(hex: 0x2F6FB0)
+        case "Xanh lá": return Color(hex: 0x3E8E4E)
+        default: return .gray
+        }
     }
 }
 
@@ -698,6 +819,7 @@ struct DetailHourTile: View {
 
 struct DetailTravelCard: View {
     let d: DayDetailGeneral
+    var p: DayDetailPersonal? = nil
     let today: Int32
     let onDay: (Int32) -> Void
     @State private var tab = 0
@@ -706,7 +828,7 @@ struct DetailTravelCard: View {
     @Environment(\.dynamicTypeSize) private var dts
 
     var body: some View {
-        let block = DayDetailText.shared.travel(d: d)
+        let block = DayDetailText.shared.travel(d: d, p: p)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Xuất hành").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
@@ -856,9 +978,11 @@ struct DirRow: View {
 
 struct DetailLookupCard: View {
     let d: DayDetailGeneral
+    var p: DayDetailPersonal? = nil
+    var mine = false
     @State private var open: Set<String> = []
     var body: some View {
-        let rows = DayDetailText.shared.lookup(d: d)
+        let rows = DayDetailText.shared.lookup(d: d, p: p, mine: mine)
         VStack(alignment: .leading, spacing: 0) {
             SectionTitle(text: "Tra cứu chi tiết").padding(.bottom, 4)
             ForEach(rows.indices, id: \.self) { i in
@@ -942,7 +1066,7 @@ struct LookupRowView: View {
                 Text(l.text).font(LAType.labelStrong).foregroundColor(l.tone == 1 ? LAColor.acc : l.tone == -1 ? LAColor.scoreBad : LAColor.ink2)
             }
         case 8:
-            (Text("\(l.label): ").font(LAType.secondaryStrong).foregroundColor(LAColor.ink) + Text(l.text))
+            (Text("\(l.label): ").font(LAType.secondaryStrong).foregroundColor(l.tone > 0 ? LAColor.acc : l.tone < 0 ? LAColor.red : LAColor.ink) + Text(l.text))
                 .font(LAType.secondary).foregroundColor(LAColor.ink2)
         case 9:
             (Text(l.label).font(LAType.secondaryStrong).foregroundColor(LAColor.lunar)

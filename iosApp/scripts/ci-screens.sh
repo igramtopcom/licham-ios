@@ -116,6 +116,8 @@ shot detail-travel light large 2026-12-09 10 "" "" "" open travel
 shot detail-lookup light large 2026-12-09 10 "" "" "" open lookup
 shot detail-tet light large 2027-02-06 9 "" "" "" open
 shot detail-ram-dark dark large 2026-12-23 8 "" "" "" open travel
+xshot detail-age light large 2026-12-09 10 -qa_detail open -qa_birth 1990
+xshot detail-age-compat light large 2026-12-09 10 -qa_detail open -qa_detail_scroll compat -qa_birth 1990
 # Tiện ích, Xem ngày tốt
 xshot tools light large 2026-12-09 10 -qa_tab 2
 xshot tools-mid light large 2026-12-09 10 -qa_tab 2 -qa_hub sec:2

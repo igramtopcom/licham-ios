@@ -48,6 +48,28 @@ object DayDetailText {
     /** Lý do của từng dòng Nên tránh, đã rút tên việc: (tên việc, lý do). */
     fun avoidLines(d: DayDetailGeneral): List<TextPair> = d.avoid.take(3).map { TextPair(avoidNames(it.names, d.purposes.size), "vì ${it.reason}") }
 
+    /** Nghĩa các lý do ở chế độ Theo tuổi (Nên tránh theo tuổi, Ngày kỵ của chính ngày). */
+    fun meaningsFor(d: DayDetailGeneral, p: DayDetailPersonal): List<TextPair> =
+        (d.issues.map { it.title to it.body } + p.avoid.take(3).flatMap { it.meanings }).distinctBy { it.first }.map { TextPair(it.first, meaningBody(it.second)) }
+
+    /** Nên tránh theo tuổi: (tên việc, lý do). */
+    fun avoidLinesFor(p: DayDetailPersonal): List<TextPair> = p.avoid.take(3).map { TextPair(avoidNames(it.names, p.purposes.size), "vì ${it.reason}") }
+
+    /** Nên làm / Tạm được theo tuổi: tối đa 3 việc từ Bình thường (không có thì việc thường ngày). */
+    fun nenFor(p: DayDetailPersonal): TextPair {
+        val ok = p.purposes.filter { !it.excluded }
+        val good = ok.any { it.score >= 60 }
+        val top = ok.filter { it.score >= if (good) 60 else 40 }.take(3)
+        return TextPair(if (good) "Nên làm" else "Tạm được", top.joinToString(" · ") { it.purpose.shortName }.ifEmpty { SMALL_CHORES })
+    }
+
+    /** Dòng phụ của thanh điểm thứ [i] ở chế độ Theo tuổi. */
+    fun partHintFor(d: DayDetailGeneral, p: DayDetailPersonal, i: Int): String = when (i) {
+        2 -> "sao ${d.info.star28.name}"
+        3 -> "trực ${d.info.truc.label}"
+        else -> p.parts[i].hint
+    }
+
     /** Nên làm / Tạm được của phần chung: cùng bộ việc với Trang chủ (DayTasks). */
     fun nen(d: DayDetailGeneral): TextPair {
         val t = DayTasks.of(d.info, scoredPurposes(d.info))
@@ -149,16 +171,17 @@ object DayDetailText {
      */
     data class TravelBlock(val label: String, val text: String, val lines: List<LookupLine>, val showFind: Boolean)
 
-    fun travel(d: DayDetailGeneral): TravelBlock {
+    fun travel(d: DayDetailGeneral, p: DayDetailPersonal? = null): TravelBlock {
         val dayWord = if (d.isToday) "hôm nay" else "ngày này"
         val adv = d.advice
         val noHours = adv.allPast || adv.hours.isEmpty()
         val kmBad = d.xuatHanh?.rating == "Xấu"
         val xh = Purpose.XUAT_HANH
-        val ky = d.purposes.firstOrNull { it.purpose == xh }?.excluded == true
+        val ky = (p?.purposes ?: d.purposes).firstOrNull { it.purpose == xh }?.excluded == true
+        val clash = p?.travelClash == true
         val label = when {
             noHours -> if (d.isToday) "Hôm nay" else "Ngày này"
-            kmBad || ky -> "Nếu cần đi"
+            kmBad || ky || clash -> "Nếu cần đi"
             else -> "Nên đi"
         }
         val lines = mutableListOf<LookupLine>()
@@ -167,14 +190,16 @@ object DayDetailText {
             lines += LookupLine(0, "", "Theo bảng Khổng Minh, $dayWord là ngày ${it.name}, không thuận đi xa; việc cần thì " +
                 if (noHours) "giữ đồ cẩn thận." else "đi đúng giờ trên và giữ đồ cẩn thận.", -9)
         }
-        if (ky) {
-            val why = d.avoid.firstOrNull { xh.shortName in it.names }?.reason
+        // Tuổi đang xem: "Tý xung Ngọ: tuổi Canh Ngọ nên tránh đi xa hôm nay."
+        p?.travelNote?.let { lines += LookupLine(1, "", it) }
+        if (ky && !clash) {
+            val why = (p?.avoid ?: d.avoid).firstOrNull { xh.shortName in it.names }?.reason
             lines += LookupLine(0, "", "Việc Xuất hành ở Điểm theo việc đang ở mức Kỵ" + (why?.let { " (vì $it)" } ?: "") + "; đi xa nên chọn ngày khác.", -9)
         }
-        val showNext = adv.noTimeLeft || kmBad || ky
+        val showNext = adv.noTimeLeft || kmBad || ky || clash
         if (showNext) {
-            val j = d.nextTravelJd
-            val a = d.nextTravel
+            val j = if (p != null) p.nextTravelJd else d.nextTravelJd
+            val a = if (p != null) p.nextTravel else d.nextTravel
             if (j != null && a != null) {
                 val k = j - d.info.jd
                 val s = LunarCalendar.jdToDate(j)
@@ -223,8 +248,11 @@ object DayDetailText {
         return "$c ${d.day}/${d.month}"
     }
 
-    /** Các mục Tra cứu chi tiết, phần chung (chưa có năm sinh). */
-    fun lookup(d: DayDetailGeneral): List<LookupRow> {
+    /**
+     * Các mục Tra cứu chi tiết. [p]: phần theo tuổi khi có năm sinh; [mine]: đang xem chế độ Theo tuổi.
+     * Dòng kind 8 có tone khác 0 tô màu nhãn (xanh hợp, đỏ khắc).
+     */
+    fun lookup(d: DayDetailGeneral, p: DayDetailPersonal? = null, mine: Boolean = false): List<LookupRow> {
         val i = d.info
         val rows = mutableListOf<LookupRow>()
         val vk = VanKhiExplain.of(i)
@@ -241,7 +269,11 @@ object DayDetailText {
                 add(LookupLine(1, "", "Tuổi hợp, tuổi kỵ"))
                 if (vk.hop.isNotEmpty()) add(LookupLine(3, "Hợp", list(vk.hop), 1))
                 if (vk.ky.isNotEmpty()) add(LookupLine(3, "Kỵ", list(vk.ky), -2))
-                add(LookupLine(2, "", "Xét theo địa chi năm sinh (con giáp). Nhập năm sinh để xem riêng cho tuổi của bạn."))
+                add(LookupLine(2, "", "Xét theo địa chi năm sinh (con giáp). " + when {
+                    p != null && mine -> "Riêng cho tuổi của bạn, xem thẻ “Ngày này với tuổi” ở trên."
+                    p != null -> "Chọn “Theo tuổi” ở thẻ Tóm tắt ngày để xem riêng cho tuổi của bạn."
+                    else -> "Nhập năm sinh để xem riêng cho tuổi của bạn."
+                }))
             },
         )
         val nap = i.napAm
@@ -249,7 +281,14 @@ object DayDetailText {
             add(LookupLine(1, "", "${nap.name}, nghĩa là ${NapAmNotes.GLOSS[nap.name] ?: nap.name}."))
             NapAmNotes.IMAGE[nap.name]?.let { add(LookupLine(0, "", it)) }
             NapAmNotes.cycleText(nap.element)?.let { add(LookupLine(8, "Sinh khắc", it)) }
-            add(LookupLine(2, "", "Nhập năm sinh ở thẻ Tóm tắt ngày để xem ngày này với mệnh của bạn."))
+            val m = p?.lines?.firstOrNull { it.title.startsWith("Nạp âm") }
+            if (m != null) {
+                val birthNap = m.title.removePrefix("Nạp âm · ").substringBefore(" – ")
+                // Nạp âm của tuổi không sợ hành khắc mình (Lộ Bàng Thổ gặp Mộc…), cùng ngoại lệ với Tử vi hôm nay.
+                val spared = m.tone < 0 && com.rvn.licham.core.tuvi.DailyTuVi.NAP_AM_EXCEPTIONS[birthNap] == nap.element
+                val body = if (spared) "${m.body.substringBefore(":")}, nhưng theo sách lịch xưa $birthNap không sợ hành ${nap.element}." else m.body
+                add(LookupLine(8, "Với mệnh $birthNap", body, if (spared) 0 else m.tone))
+            } else add(LookupLine(2, "", "Nhập năm sinh ở thẻ Tóm tắt ngày để xem ngày này với mệnh của bạn."))
             val (good, _) = Traditions.luckyColors(nap.element)
             if (good.isNotEmpty()) add(LookupLine(8, "Màu hợp", good.joinToString(", ").lowercase().replaceFirstChar { it.uppercase() } + "."))
             add(LookupLine(2, "", "Nạp âm là tên hành gán cho mỗi cặp can chi trong vòng Lục thập hoa giáp; cứ hai cặp liền nhau, một dương một âm, chung một nạp âm, nên 60 cặp có 30 nạp âm."))
