@@ -227,6 +227,10 @@ struct HuongView: View {
                 else { plusSoon = true }
             }
         }
+        NavigationLink(value: "laban:match:\(q.year):\(q.male ? "m" : "f"):\(q.quick ? "" : q.name)") {
+            OutlineLabel(text: "Xem trên la bàn", icon: "safari")
+        }
+        .buttonStyle(.plain)
         Text("Theo Bát Trạch Minh Cảnh. Phong thủy để tham khảo, sắp xếp sao cho gia đình thấy thuận tiện, dễ chịu là chính.")
             .font(LAType.secondary).foregroundColor(LAColor.ink3).frame(maxWidth: .infinity, alignment: .leading)
             .alert(cellTitle(q), isPresented: Binding(get: { cell != nil }, set: { if !$0 { cell = nil } })) {
@@ -660,6 +664,8 @@ private struct CheckCard: View {
                     }
                 }
             }
+            NavigationLink(value: "laban:house") { OutlineLabel(text: "Đo bằng la bàn", icon: "safari") }
+                .buttonStyle(.plain)
             if let h = house {
                 let ck = HuongUi.shared.check(p: p, h: h, todayJd: AppZone.todayJd(), timeLabel: h.time)
                 VStack(alignment: .leading, spacing: 4) {
@@ -673,7 +679,7 @@ private struct CheckCard: View {
                 .background(RoundedRectangle(cornerRadius: 14).fill(ck.good ? goodBg : LAColor.paper2))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(ck.good ? goodColor : LAColor.control, lineWidth: 1.5))
             } else {
-                Text("Chưa biết hướng? Đứng trong nhà nhìn ra cửa chính, đối chiếu với la bàn của điện thoại rồi chọn ô ở trên; app nhớ cho lần sau.")
+                Text("Chưa biết hướng? Đo bằng la bàn, khóa hướng rồi bấm “Dùng hướng này”; app nhớ cho lần sau.")
                     .font(LAType.secondary).foregroundColor(LAColor.ink3)
             }
         }
@@ -797,6 +803,22 @@ private struct PersonChips: View {
             OutlineAction(text: "Xem theo tuổi này") { if ok { other = false; onPick(HuongUi.shared.quick(year: Int32(ly!), male: male == 0)) } }
             if !ok { Text("Nhập năm sinh âm lịch và chọn Nam / Nữ").font(LAType.label).foregroundColor(LAColor.ink3) }
         }
+    }
+}
+
+/// Nhãn nút viền (như OutlineAction) dùng trong NavigationLink.
+private struct OutlineLabel: View {
+    let text: String
+    var icon: String? = nil
+    var body: some View {
+        HStack(spacing: 8) {
+            if let i = icon { Image(systemName: i).font(.system(size: 17)) }
+            Text(text).font(LAType.bodyStrong).multilineTextAlignment(.center)
+        }
+        .foregroundColor(PT.acc).padding(.horizontal, 16).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .background(Capsule().fill(LAColor.paper)).overlay(Capsule().stroke(PT.accLine, lineWidth: 1.5))
+        .contentShape(Capsule())
     }
 }
 

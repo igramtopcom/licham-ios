@@ -147,6 +147,18 @@ xshot huong-giuong light large 2026-12-09 10 -qa_tab 2 -qa_huong giuong -qa_birt
 xshot huong-bep light large 2026-12-09 10 -qa_tab 2 -qa_huong bep -qa_birth 1990 -qa_gender m -qa_family demo -qa_full 1
 xshot huong-blv-wall light large 2026-12-09 10 -qa_tab 2 -qa_huong blv -qa_birth 1990 -qa_gender m -qa_full 1 -qa_house 3 -qa_huong_at wall
 xshot huong-bantho-year dark large 2026-12-09 10 -qa_tab 2 -qa_huong bantho -qa_birth 1966 -qa_gender m -qa_huong_at meaning
+xshot loban-door light large 2026-12-09 10 -qa_tab 2 -qa_loban 1 -loban.tab 0 -loban.doorDim 0 -loban.door 81
+xshot loban-bad light large 2026-12-09 10 -qa_tab 2 -qa_loban 1 -loban.tab 0 -loban.doorDim 1 -loban.doorH 198
+xshot loban-altar dark large 2026-12-09 10 -qa_tab 2 -qa_loban 1 -loban.tab 2 -loban.dim 0 -loban.altarW 170
+xshot loban-common light large 2026-12-09 10 -qa_tab 2 -qa_loban 1 -loban.tab 1 -loban.solidDim 0 -loban.solid 197 -qa_loban_at common
+xshot loban-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_loban 1 -loban.tab 0 -loban.door 81
+xshot laban-measure light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_compass_tab measure
+xshot laban-match light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_birth 1990 -qa_gender m
+xshot laban-eight light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 100 -qa_birth 1990 -qa_gender m -qa_compass_at eight
+xshot laban-travel dark large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 90 -qa_compass_tab travel
+xshot laban-noisy dark large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 200 -qa_compass noisy -qa_compass_tab measure -qa_birth 1985 -qa_gender f
+xshot laban-none light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_compass none -qa_compass_tab measure
+xshot laban-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_birth 1990 -qa_gender m
 xshot personal-guest light large 2026-12-09 10 -qa_tab 3
 xshot personal light large 2026-12-09 10 -qa_tab 3 -qa_birth 1990 -qa_events demo -qa_family demo
 xshot personal-dark dark large 2026-12-09 10 -qa_tab 3 -qa_birth 1966

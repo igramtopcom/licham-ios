@@ -73,6 +73,10 @@ struct UtilitiesView: View {
             .navigationDestination(for: String.self) { code in
                 if code == "vk" { VanKhanView() }
                 else if code == "convert" { ConvertView() }
+                else if code == "loban" { LoBanView() }
+                else if code == "laban" { CompassView() }
+                else if code == "laban:house" { CompassView(start: "measure", returnsHouse: true) }
+                else if code.hasPrefix("laban:") { CompassView(start: String(code.dropFirst(6))) }
                 else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
                 else if code.hasPrefix("huong:") { HuongView(roomCode: String(code.dropFirst(6))) }
                 else if code.hasPrefix("vk:") { VanKhanCategoryView(key: String(code.dropFirst(3))) }
@@ -110,6 +114,8 @@ struct UtilitiesView: View {
         }
         if let c = UserDefaults.standard.string(forKey: "qa_pick"), !c.isEmpty { return [c] }
         if let h = UserDefaults.standard.string(forKey: "qa_huong"), !h.isEmpty { return ["huong:" + h] }
+        if UserDefaults.standard.string(forKey: "qa_loban") == "1" { return ["loban"] }
+        if UserDefaults.standard.string(forKey: "qa_laban") == "1" { return ["laban"] }
         if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
             return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
         }
@@ -492,8 +498,8 @@ struct UtilitiesView: View {
             cell("h-giuong", .phongThuy, .flat("Giuong"), "Hướng giường", .route("huong:giuong")),
             cell("h-blv", .phongThuy, .flat("BanViec"), "Hướng bàn\nlàm việc", .route("huong:blv")),
             cell("h-bantho", .phongThuy, .flat("BanTho"), "Hướng\nbàn thờ", .route("huong:bantho")),
-            soon("laban", .phongThuy, .flat("LaBan"), "La bàn"),
-            soon("loban", .phongThuy, .flat("Thuoc"), "Thước Lỗ Ban"),
+            cell("laban", .phongThuy, .flat("LaBan"), "La bàn", .route("laban")),
+            cell("loban", .phongThuy, .flat("Thuoc"), "Thước Lỗ Ban", .route("loban")),
         ]
         c.giaDinh = [
             soon("xemtuoi", .giaDinh, .flat("TuoiHop"), "Xem tuổi hợp"),
@@ -694,9 +700,9 @@ enum HubSearch {
         Tool(key: "h-blv", title: "Hướng bàn làm việc", place: "Xem hướng hợp tuổi", icon: .flat("BanViec"), tone: .phongThuy,
              keywords: ["bàn làm việc", "bàn học", "hướng ngồi", "hướng"], route: "huong:blv"),
         Tool(key: "laban", title: "La bàn phong thủy", place: "Phong thủy", icon: .flat("LaBan"), tone: .phongThuy,
-             keywords: ["la bàn", "đo hướng", "hướng nhà", "phong thủy"], route: nil),
+             keywords: ["la bàn", "đo hướng", "hướng nhà", "phong thủy"], route: "laban"),
         Tool(key: "loban", title: "Thước Lỗ Ban", place: "Phong thủy · cửa, bếp, bàn thờ", icon: .flat("Thuoc"), tone: .phongThuy,
-             keywords: ["lỗ ban", "thước", "kích thước", "cửa đẹp", "thông thủy", "phủ bì"], route: nil),
+             keywords: ["lỗ ban", "thước", "kích thước", "cửa đẹp", "thông thủy", "phủ bì"], route: "loban"),
         Tool(key: "xemtuoi", title: "Xem tuổi hợp", place: "Gia đình · cặp đôi, làm ăn", icon: .flat("TuoiHop"), tone: .giaDinh,
              keywords: ["xem tuổi", "tuổi hợp nhau", "hợp tuổi", "tuổi vợ chồng", "người yêu", "cặp đôi", "làm ăn", "hợp tác"], route: nil),
         Tool(key: "datten", title: "Đặt tên cho con", place: "Gia đình · gợi ý tên hợp mệnh", icon: .flat("DatTen"), tone: .giaDinh,
