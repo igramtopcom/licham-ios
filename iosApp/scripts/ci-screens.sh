@@ -64,8 +64,7 @@ xshot() { # tên, giao diện, cỡ chữ, ngày, giờ, rồi các cặp khóa 
       python3 - "$f" <<'PY' || head -c 3000 "$f"
 import json, sys
 raw = open(sys.argv[1]).read()
-body = json.loads(raw[raw.index("
-") + 1:])
+body = json.loads(raw[raw.index(chr(10)) + 1:])
 print("exception:", body.get("exception"), "asi:", body.get("asi"))
 imgs = body.get("usedImages", [])
 t = body["threads"][body.get("faultingThread", 0)]
@@ -154,7 +153,8 @@ xshot pick-wedding light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_gro
 xshot pick-wedding-list light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_scroll list
 xshot pick-sheet light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_sheet 2461395
 xshot pick-month light large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1990 -qa_full YES -qa_span m:3 -qa_pick_scroll spans
-xshot home-abroad light large 2026-12-10 9 -qa_abroad YES
+xshot home-abroad light large 2026-12-10 9 -qa_abroad YES -qa_scroll abroad
+xshot home-ask-night light large 2026-12-10 22 -qa_scroll ask -qa_birth 1990
 xshot pick-sheet-dark dark large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1985 -qa_pick_sheet 2461397
 xshot pick-slip light large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1985 -qa_full 1 -qa_share_card slip
 xshot pick-compare light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_full 1 -qa_pick_compare 1 -cmp_CUOI_HOI 2461395,2461402,2461409
@@ -296,6 +296,7 @@ xshot ls-export-dark dark large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -
 xshot ls-ask light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_read 1 -qa_plus plus -qa_ls_screen chart:seed -qa_ls_scroll ask -laso.worries.seed "(cong_viec,tinh_cam=1)"
 xshot ls-ask-free light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_intro 1 -qa_ls_screen chart:seed -qa_ls_scroll ask -laso.worries.seed "(tien_bac)"
 xshot ls-grid light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen chart:seed:grid
+xshot ls-guide light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_guide 1 -qa_ls_screen chart:seed:grid
 xshot ls-grid-dark dark large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_year 1 -qa_ls_screen chart:seed:grid
 xshot ls-story light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen 'chart:seed>story:seed:0'
 xshot ls-locked light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen 'chart:seed>story:seed:2'
