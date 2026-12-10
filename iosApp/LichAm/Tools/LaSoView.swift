@@ -1231,12 +1231,12 @@ private struct LSGridTab: View {
             LSQuickPalace(c: c, k: k) { go("palace:\(rec.id):\(k)") }
             LSFootnote()
         }
-        .sheet(isPresented: $guide) { LSGuideSheet() }
+        .sheet(isPresented: $guide) { LSGridGuideSheet() }
     }
 }
 
 /// "Cách đọc lá số" (GuideSheet Android, LS26): giải thích từng ký hiệu theo đúng khung ô của lưới.
-private struct LSGuideSheet: View {
+private struct LSGridGuideSheet: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
