@@ -16,7 +16,9 @@ struct UtilitiesView: View {
     @State private var selected = 0
     @State private var viewportH: CGFloat = 700
     @State private var useVersion = 0
-    @State private var dayTitle: String?
+    @State private var dayLine: (String, String)?
+    @State private var scrolled = false
+    @State private var soonName: String?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var dts
 
@@ -47,8 +49,10 @@ struct UtilitiesView: View {
                         .coordinateSpace(name: "hub")
                         .scrollDismissesKeyboard(.immediately)
                         .onPreferenceChange(SectionTop.self) { tops in
-                            let hit = tops.filter { $0.value <= UtilitiesView.barH + 140 }.map(\.key).max() ?? 0
+                            let hit = tops.filter { $0.key >= 0 && $0.value <= UtilitiesView.barH + 140 }.map(\.key).max() ?? 0
                             if hit != selected { selected = hit }
+                            let past = (tops[-1] ?? 0) < -60
+                            if past != scrolled { scrolled = past }
                         }
                         .onAppear {
                             viewportH = g.size.height
@@ -78,7 +82,12 @@ struct UtilitiesView: View {
             }
             .task(id: today) {
                 let t = today
-                dayTitle = DayDetails.shared.of(jd: t, todayJd: t, hour: 12, minute: 0).grade.dayTitle
+                dayLine = (HubText.shared.dayGrade(jd: t), HubText.shared.dayHours(jd: t, hour: AppZone.hour()))
+            }
+            .alert(soonName.map { "\($0) sắp có trên iPhone" } ?? "", isPresented: Binding(get: { soonName != nil }, set: { if !$0 { soonName = nil } })) {
+                Button("Đã hiểu", role: .cancel) {}
+            } message: {
+                Text("Công cụ này đã có trên Android và đang được làm cho iPhone.")
             }
         }
     }
@@ -141,6 +150,7 @@ struct UtilitiesView: View {
         .hubShadow(scheme)
         .padding(.horizontal, 16).padding(.top, 8)
         .accessibilityElement(children: .combine)
+        .sectionAnchor(-1)
     }
 
     // MARK: - Tìm
@@ -239,6 +249,22 @@ struct UtilitiesView: View {
     // MARK: - Thanh nhóm
 
     private func categoryBar(_ proxy: ScrollViewProxy) -> some View {
+        HStack(spacing: 0) {
+            // Nút kính lúp đứng yên bên trái, chỉ hiện khi đã cuộn qua ô tìm.
+            if scrolled {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo("sec-1", anchor: .top) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true }
+                } label: {
+                    Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .semibold)).foregroundColor(HubTone.ngay.ink)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(LAColor.paper))
+                        .overlay(Circle().stroke(LAColor.line, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 16).padding(.trailing, 2)
+                .accessibilityLabel("Tìm tiện ích")
+            }
         ScrollViewReader { row in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -258,9 +284,10 @@ struct UtilitiesView: View {
                         .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
                     }
                 }
-                .padding(.horizontal, 16).padding(.vertical, 8)
+                .padding(.leading, scrolled ? 6 : 16).padding(.trailing, 16).padding(.vertical, 8)
             }
             .onChange(of: selected) { s in withAnimation(.easeInOut(duration: 0.2)) { row.scrollTo(max(0, s - 1), anchor: .leading) } }
+        }
         }
         .frame(height: UtilitiesView.barH)
         .background(LAColor.bg)
@@ -332,14 +359,15 @@ struct UtilitiesView: View {
     private var todayGrid: some View {
         let le = HubText.shared.nextLe(today: today)
         let t = today
-        let vk = FeaturedTile(tone: .thoCung, icon: .lac("VanKhan"), title: "Văn khấn", live: le.name, sub: le.line) { run(.route("vk"), key: "vankhan") }
-        let travel = FeaturedTile(tone: .ngay, icon: .lac("XuatHanh"), title: "Xuất hành hôm nay", live: HubText.shared.hyThan(jd: t),
-                                  sub: HubText.shared.taiThan(jd: t)) { run(.route("day:\(t)"), key: "xuathanh") }
-        let check = FeaturedTile(tone: .ngay, icon: .lac("SoiNgay"), title: "Xem một ngày", live: dayTitle.map { "Hôm nay: \($0.lowercased())" } ?? "Tốt xấu của một ngày",
-                                 sub: "Chọn ngày, xem việc nên làm") { run(.checkDay, key: "checkday") }
-        let convert = FeaturedTile(tone: .ngay, icon: .lac("AmDuong"), title: "Đổi ngày âm dương", live: HubText.shared.lunarToday(jd: t),
+        let vk = FeaturedTile(tone: .thoCung, icon: .flat("VanKhan"), title: "Văn khấn", live: le.name, sub: le.line) { run(.route("vk"), key: "vankhan") }
+        let day = FeaturedTile(tone: .ngay, icon: .flat("SoiNgay"), title: "Ngày tốt xấu", live: dayLine?.0 ?? "Ngày hôm nay",
+                               sub: dayLine?.1 ?? "") { run(.route("day:\(t)"), key: "ngay-homnay") }
+        let travel = FeaturedTile(tone: .ngay, icon: .flat("XuatHanh"), title: "Xuất hành", live: HubText.shared.hyThan(jd: t),
+                                  sub: HubText.shared.taiThan(jd: t)) { run(.route("day:\(t)"), key: "xuathanh-homnay") }
+        let convert = FeaturedTile(tone: .ngay, icon: .flat("AmDuong"), title: "Đổi ngày âm dương", live: HubText.shared.lunarToday(jd: t),
                                    sub: "Ngày giỗ các năm tới") { run(.route("convert"), key: "convert") }
-        let tiles: [FeaturedTile] = le.days <= 1 ? [vk, travel, check, convert] : [travel, check, convert, vk]
+        // Như Android 29/11/2026: Ngày tốt xấu, Xuất hành, Văn khấn, ô thứ tư (Gieo quẻ bên Android, chưa có trên iPhone: Đổi ngày).
+        let tiles: [FeaturedTile] = le.days <= 1 ? [vk, day, travel, convert] : [day, travel, vk, convert]
         return VStack(alignment: .leading, spacing: 10) {
             Text("Hôm nay").font(LAType.emphasis).foregroundColor(LAColor.ink).padding(.horizontal, 20)
                 .accessibilityAddTraits(.isHeader)
@@ -386,7 +414,7 @@ struct UtilitiesView: View {
     private var askThay: some View {
         box(spacing: 0) {
             HStack(spacing: 12) {
-                AppIcon(icon: .lac("HoiThay"), tone: .ngay, box: 44)
+                AppIcon(icon: .flat("HoiThay"), tone: .ngay, box: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Hỏi Thầy Lão Đại").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
                     Text("Sắp có trên iPhone: hỏi Thầy chuyện ngày giờ, tuổi tác, phong tục.").font(LAType.label).foregroundColor(LAColor.ink2)
@@ -430,48 +458,48 @@ struct UtilitiesView: View {
             HubCell(key: key, tone: tone, icon: icon, label: label, desc: desc) { run(go, key: key) }
         }
         func soon(_ key: String, _ tone: HubTone, _ icon: HubIcon, _ label: String) -> HubCell {
-            HubCell(key: key, tone: tone, icon: icon, label: label, soon: true)
+            HubCell(key: key, tone: tone, icon: icon, label: label, soon: true) { soonName = label.replacingOccurrences(of: "\n", with: " ") }
         }
         var c = Cells()
         c.purposes = PurposeCatalog.shared.ALL.map { it in
             cell(it.purpose.code, .ngay, HubIcon.purpose(it.purpose.code), HubText.shared.cellLabel(label: it.label), .route(it.purpose.code))
         }
         c.traNgay = [
-            cell("checkday", .ngay, .lac("SoiNgay"), "Xem một ngày", .checkDay),
-            cell("convert", .ngay, .lac("AmDuong"), "Đổi ngày\nâm dương", .route("convert")),
+            cell("checkday", .ngay, .flat("SoiNgay"), "Xem một ngày", .checkDay),
+            cell("convert", .ngay, .flat("AmDuong"), "Đổi ngày\nâm dương", .route("convert")),
         ]
         c.thoCung = [
-            cell("vankhan", .thoCung, .lac("VanKhan"), "Văn khấn", desc: "Bài khấn rằm, mùng một, giỗ, Tết, nhập trạch…", .route("vk")),
-            cell("gio", .thoCung, .lac("Gio"), "Ngày giỗ", .tab(1)),
+            cell("vankhan", .thoCung, .flat("VanKhan"), "Văn khấn", desc: "Bài khấn rằm, mùng một, giỗ, Tết, nhập trạch…", .route("vk")),
+            cell("gio", .thoCung, .flat("Gio"), "Ngày giỗ", .tab(1)),
             cell("CUNG_SAO_GIAI_HAN", .thoCung, HubIcon.purpose("CUNG_SAO_GIAI_HAN"), "Cúng sao\ngiải hạn", .route("CUNG_SAO_GIAI_HAN")),
-            soon("xongdat", .thoCung, .lac("XongDat"), "Tuổi xông đất"),
-            soon("sotet", .thoCung, .lac("CungLe"), "Sổ Tết"),
+            soon("xongdat", .thoCung, .flat("XongDat"), "Tuổi xông đất"),
+            soon("sotet", .thoCung, .flat("SoTet"), "Sổ Tết"),
         ]
         let tyYear = HubSearch.tuViYear(today)
         c.dong = [
-            soon("tuvi", .dong, .lac("BanTin"), "Tử vi\nhôm nay"),
-            soon("laso", .dong, .lac("LaSo"), "Lá số\ntử vi"),
-            soon("gieoque", .dong, .lac("GieoQue"), "Gieo quẻ"),
-            soon("tuvinam", .dong, .lac("TuViNam"), "Tử vi\nnăm \(tyYear)"),
+            soon("tuvi", .dong, .flat("BanTin"), "Tử vi\nhôm nay"),
+            soon("laso", .dong, .flat("LaSo"), "Lá số\ntử vi"),
+            soon("gieoque", .dong, .flat("GieoQue"), "Gieo quẻ"),
+            soon("tuvinam", .dong, .flat("TuViNam"), "Tử vi\nnăm \(tyYear)"),
         ]
         c.phongThuy = [
-            soon("h-nha", .phongThuy, .lac("HuongNha"), "Hướng nhà"),
-            soon("h-bep", .phongThuy, .lac("Bep"), "Hướng bếp"),
-            soon("h-giuong", .phongThuy, .lac("Giuong"), "Hướng giường"),
-            soon("h-blv", .phongThuy, .lac("BanViec"), "Hướng bàn\nlàm việc"),
-            soon("h-bantho", .phongThuy, .lac("BanTho"), "Hướng\nbàn thờ"),
-            soon("laban", .phongThuy, .lac("LaBan"), "La bàn"),
-            soon("loban", .phongThuy, .lac("Thuoc"), "Thước Lỗ Ban"),
+            soon("h-nha", .phongThuy, .flat("HuongNha"), "Hướng nhà"),
+            soon("h-bep", .phongThuy, .flat("Bep"), "Hướng bếp"),
+            soon("h-giuong", .phongThuy, .flat("Giuong"), "Hướng giường"),
+            soon("h-blv", .phongThuy, .flat("BanViec"), "Hướng bàn\nlàm việc"),
+            soon("h-bantho", .phongThuy, .flat("BanTho"), "Hướng\nbàn thờ"),
+            soon("laban", .phongThuy, .flat("LaBan"), "La bàn"),
+            soon("loban", .phongThuy, .flat("Thuoc"), "Thước Lỗ Ban"),
         ]
         c.giaDinh = [
-            soon("xemtuoi", .giaDinh, .lac("TuoiHop"), "Xem tuổi hợp"),
-            soon("datten", .giaDinh, .lac("DatTen"), "Đặt tên\ncho con"),
+            soon("xemtuoi", .giaDinh, .flat("TuoiHop"), "Xem tuổi hợp"),
+            soon("datten", .giaDinh, .flat("DatTen"), "Đặt tên\ncho con"),
         ]
         c.chiem = [
-            soon("bandosao", .chiem, .duo(.banDoSao), "Bản đồ\nsao"),
-            soon("cunghd", .chiem, .lac("HoangDao"), "12 cung\nhoàng đạo"),
-            soon("thanso", .chiem, .lac("ThanSo"), "Thần số học"),
-            soon("tarot", .chiem, .duo(.tarot), "Tarot"),
+            soon("bandosao", .chiem, .flat("BanDoSao"), "Bản đồ\nsao"),
+            soon("cunghd", .chiem, .flat("HoangDao"), "12 cung\nhoàng đạo"),
+            soon("thanso", .chiem, .flat("ThanSo"), "Thần số học"),
+            soon("tarot", .chiem, .flat("Tarot"), "Tarot"),
         ]
         return c
     }
@@ -479,7 +507,7 @@ struct UtilitiesView: View {
     /// Bạn hay dùng: tối đa 4 công cụ mở nhiều nhất (chỉ đếm trên máy), trừ công cụ đã có ô ở "Hôm nay".
     private func favorites(_ c: Cells) -> [HubCell] {
         _ = useVersion
-        let featured: Set<String> = ["vankhan", "xuathanh", "checkday", "convert"]
+        let featured: Set<String> = ["vankhan", "convert"]
         let d = UserDefaults.standard
         var seen = Set<String>()
         return c.all.filter { !$0.soon && !featured.contains($0.key) }
@@ -636,58 +664,58 @@ enum HubSearch {
     }
 
     static let tools: [Tool] = [
-        Tool(key: "checkday", title: "Ngày tốt xấu", place: "Xem ngày · xem một ngày cụ thể có tốt không", icon: .lac("SoiNgay"), tone: .ngay,
+        Tool(key: "checkday", title: "Ngày tốt xấu", place: "Xem ngày · xem một ngày cụ thể có tốt không", icon: .flat("SoiNgay"), tone: .ngay,
              keywords: ["ngày tốt xấu", "xem ngày", "tốt xấu", "chi tiết ngày"], route: "check"),
-        Tool(key: "convert", title: "Đổi ngày âm dương", place: "Xem ngày", icon: .lac("AmDuong"), tone: .ngay,
+        Tool(key: "convert", title: "Đổi ngày âm dương", place: "Xem ngày", icon: .flat("AmDuong"), tone: .ngay,
              keywords: ["đổi ngày", "âm sang dương", "dương sang âm", "chuyển ngày", "lịch âm"], route: "convert"),
-        Tool(key: "xuathanh", title: "Xuất hành hôm nay", place: "Tiện ích · giờ tốt, Hỷ Thần, Tài Thần", icon: .lac("XuatHanh"), tone: .ngay,
+        Tool(key: "xuathanh", title: "Xuất hành hôm nay", place: "Tiện ích · giờ tốt, Hỷ Thần, Tài Thần", icon: .flat("XuatHanh"), tone: .ngay,
              keywords: ["hướng xuất hành", "giờ xuất hành", "hỷ thần", "tài thần", "lý thuần phong", "xuất hành"], route: "today"),
-        Tool(key: "vankhan", title: "Văn khấn", place: "Thờ cúng · \(VanKhanCatalog.shared.all.count) bài", icon: .lac("VanKhan"), tone: .thoCung,
+        Tool(key: "vankhan", title: "Văn khấn", place: "Thờ cúng · \(VanKhanCatalog.shared.all.count) bài", icon: .flat("VanKhan"), tone: .thoCung,
              keywords: ["bài khấn", "khấn", "cúng", "giỗ", "rằm", "mùng 1", "ông táo", "giao thừa", "nhập trạch", "thần tài"], route: "vk"),
-        Tool(key: "gio", title: "Ngày giỗ, sự kiện → mở mục Sự kiện", place: "Đã chuyển sang mục Sự kiện", icon: .lac("Gio"), tone: .thoCung,
+        Tool(key: "gio", title: "Ngày giỗ, sự kiện → mở mục Sự kiện", place: "Đã chuyển sang mục Sự kiện", icon: .flat("Gio"), tone: .thoCung,
              keywords: ["nhắc ngày giỗ", "ngày giỗ", "sự kiện", "sinh nhật", "nhắc nhở"], route: "tab:1"),
-        Tool(key: "lich", title: "Lịch tháng → mở mục Lịch", place: "Đã chuyển sang mục Lịch", icon: .lac("XemNgay"), tone: .ngay,
+        Tool(key: "lich", title: "Lịch tháng → mở mục Lịch", place: "Đã chuyển sang mục Lịch", icon: .flat("XemNgay"), tone: .ngay,
              keywords: ["lịch tháng", "lịch năm", "lịch vạn niên"], route: "tab:0"),
-        Tool(key: "h-nha", title: "Hướng nhà, cửa chính", place: "Xem hướng hợp tuổi", icon: .lac("HuongNha"), tone: .phongThuy,
+        Tool(key: "h-nha", title: "Hướng nhà, cửa chính", place: "Xem hướng hợp tuổi", icon: .flat("HuongNha"), tone: .phongThuy,
              keywords: ["xem hướng nhà", "hướng nhà", "hướng cửa", "hướng hợp tuổi", "hướng tốt", "cung phi", "bát trạch", "phong thủy", "hướng"], route: nil),
-        Tool(key: "h-giuong", title: "Hướng giường ngủ", place: "Xem hướng hợp tuổi", icon: .lac("Giuong"), tone: .phongThuy,
+        Tool(key: "h-giuong", title: "Hướng giường ngủ", place: "Xem hướng hợp tuổi", icon: .flat("Giuong"), tone: .phongThuy,
              keywords: ["hướng phòng ngủ", "kê giường", "đầu giường", "hướng giường", "phòng ngủ", "hướng"], route: nil),
-        Tool(key: "h-bantho", title: "Hướng bàn thờ", place: "Xem hướng hợp tuổi", icon: .lac("BanTho"), tone: .phongThuy,
+        Tool(key: "h-bantho", title: "Hướng bàn thờ", place: "Xem hướng hợp tuổi", icon: .flat("BanTho"), tone: .phongThuy,
              keywords: ["đặt bàn thờ", "bàn thờ", "hướng"], route: nil),
-        Tool(key: "h-bep", title: "Hướng bếp", place: "Xem hướng hợp tuổi", icon: .lac("Bep"), tone: .phongThuy,
+        Tool(key: "h-bep", title: "Hướng bếp", place: "Xem hướng hợp tuổi", icon: .flat("Bep"), tone: .phongThuy,
              keywords: ["đặt bếp", "bếp nấu", "hướng bếp", "tọa hung hướng cát", "hướng"], route: nil),
-        Tool(key: "h-blv", title: "Hướng bàn làm việc", place: "Xem hướng hợp tuổi", icon: .lac("BanViec"), tone: .phongThuy,
+        Tool(key: "h-blv", title: "Hướng bàn làm việc", place: "Xem hướng hợp tuổi", icon: .flat("BanViec"), tone: .phongThuy,
              keywords: ["bàn làm việc", "bàn học", "hướng ngồi", "hướng"], route: nil),
-        Tool(key: "laban", title: "La bàn phong thủy", place: "Phong thủy", icon: .lac("LaBan"), tone: .phongThuy,
+        Tool(key: "laban", title: "La bàn phong thủy", place: "Phong thủy", icon: .flat("LaBan"), tone: .phongThuy,
              keywords: ["la bàn", "đo hướng", "hướng nhà", "phong thủy"], route: nil),
-        Tool(key: "loban", title: "Thước Lỗ Ban", place: "Phong thủy · cửa, bếp, bàn thờ", icon: .lac("Thuoc"), tone: .phongThuy,
+        Tool(key: "loban", title: "Thước Lỗ Ban", place: "Phong thủy · cửa, bếp, bàn thờ", icon: .flat("Thuoc"), tone: .phongThuy,
              keywords: ["lỗ ban", "thước", "kích thước", "cửa đẹp", "thông thủy", "phủ bì"], route: nil),
-        Tool(key: "xemtuoi", title: "Xem tuổi hợp", place: "Gia đình · cặp đôi, làm ăn", icon: .lac("TuoiHop"), tone: .giaDinh,
+        Tool(key: "xemtuoi", title: "Xem tuổi hợp", place: "Gia đình · cặp đôi, làm ăn", icon: .flat("TuoiHop"), tone: .giaDinh,
              keywords: ["xem tuổi", "tuổi hợp nhau", "hợp tuổi", "tuổi vợ chồng", "người yêu", "cặp đôi", "làm ăn", "hợp tác"], route: nil),
-        Tool(key: "datten", title: "Đặt tên cho con", place: "Gia đình · gợi ý tên hợp mệnh", icon: .lac("DatTen"), tone: .giaDinh,
+        Tool(key: "datten", title: "Đặt tên cho con", place: "Gia đình · gợi ý tên hợp mệnh", icon: .flat("DatTen"), tone: .giaDinh,
              keywords: ["đặt tên", "tên con", "tên cho bé", "kỵ húy", "phạm húy", "tên hay", "xem tên"], route: nil),
-        Tool(key: "xongdat", title: "Chọn tuổi xông đất", place: "Thờ cúng · Tết, mùng 1", icon: .lac("XongDat"), tone: .thoCung,
+        Tool(key: "xongdat", title: "Chọn tuổi xông đất", place: "Thờ cúng · Tết, mùng 1", icon: .flat("XongDat"), tone: .thoCung,
              keywords: ["xông đất", "xông nhà", "đạp đất", "mở hàng tết", "tuổi xông đất", "tết"], route: nil),
-        Tool(key: "sotet", title: "Sổ Tết", place: "Thờ cúng · việc Tết theo phong tục", icon: .lac("CungLe"), tone: .thoCung,
+        Tool(key: "sotet", title: "Sổ Tết", place: "Thờ cúng · việc Tết theo phong tục", icon: .flat("SoTet"), tone: .thoCung,
              keywords: ["sổ tết", "việc tết", "tết", "dọn nhà", "tảo mộ"], route: nil),
-        Tool(key: "gieoque", title: "Gieo quẻ", place: "Tử vi · rút quẻ, gieo đồng xu Kinh Dịch", icon: .lac("GieoQue"), tone: .dong,
+        Tool(key: "gieoque", title: "Gieo quẻ", place: "Tử vi · rút quẻ, gieo đồng xu Kinh Dịch", icon: .flat("GieoQue"), tone: .dong,
              keywords: ["gieo quẻ", "quẻ", "xin quẻ", "rút quẻ", "xin xăm", "kinh dịch", "đồng xu"], route: nil),
-        Tool(key: "laso", title: "Lá số tử vi", place: "Tử vi · lập lá số, 12 cung, đại vận", icon: .lac("LaSo"), tone: .dong,
+        Tool(key: "laso", title: "Lá số tử vi", place: "Tử vi · lập lá số, 12 cung, đại vận", icon: .flat("LaSo"), tone: .dong,
              keywords: ["lá số", "tử vi trọn đời", "an sao", "đại vận", "cung mệnh"], route: nil),
-        Tool(key: "tuvinam", title: "Tử vi năm", place: "Tử vi · sao chiếu mệnh, hạn năm, Tam tai, Thái Tuế", icon: .lac("TuViNam"), tone: .dong,
+        Tool(key: "tuvinam", title: "Tử vi năm", place: "Tử vi · sao chiếu mệnh, hạn năm, Tam tai, Thái Tuế", icon: .flat("TuViNam"), tone: .dong,
              keywords: ["tử vi năm", "sao chiếu mệnh", "sao hạn", "hạn năm", "vận hạn", "tam tai", "thái tuế", "kim lâu", "hoang ốc", "tuổi làm nhà"], route: nil),
-        Tool(key: "tuvi", title: "Tử vi hôm nay", place: "Tử vi · luận ngày theo tuổi", icon: .lac("BanTin"), tone: .dong,
+        Tool(key: "tuvi", title: "Tử vi hôm nay", place: "Tử vi · luận ngày theo tuổi", icon: .flat("BanTin"), tone: .dong,
              keywords: ["tử vi hôm nay", "tử vi hằng ngày", "tử vi ngày", "tử vi theo tuổi", "con giáp", "màu hợp", "quý nhân"], route: nil),
-        Tool(key: "bandosao", title: "Bản đồ sao", place: "Chiêm tinh · bầu trời lúc bạn chào đời", icon: .duo(.banDoSao), tone: .chiem,
+        Tool(key: "bandosao", title: "Bản đồ sao", place: "Chiêm tinh · bầu trời lúc bạn chào đời", icon: .flat("BanDoSao"), tone: .chiem,
              keywords: ["bản đồ sao", "natal chart", "birth chart", "cung mọc", "chiêm tinh", "12 nhà"], route: nil),
-        Tool(key: "cunghd", title: "12 cung hoàng đạo", place: "Chiêm tinh · cung của bạn, hôm nay", icon: .lac("HoangDao"), tone: .chiem,
+        Tool(key: "cunghd", title: "12 cung hoàng đạo", place: "Chiêm tinh · cung của bạn, hôm nay", icon: .flat("HoangDao"), tone: .chiem,
              keywords: ["cung hoàng đạo", "12 cung", "horoscope", "zodiac", "bạch dương", "kim ngưu", "song tử", "cự giải", "sư tử", "xử nữ",
                         "thiên bình", "thiên yết", "bọ cạp", "nhân mã", "ma kết", "bảo bình", "song ngư"], route: nil),
-        Tool(key: "thanso", title: "Thần số học", place: "Chiêm tinh · số chủ đạo, năm cá nhân", icon: .lac("ThanSo"), tone: .chiem,
+        Tool(key: "thanso", title: "Thần số học", place: "Chiêm tinh · số chủ đạo, năm cá nhân", icon: .flat("ThanSo"), tone: .chiem,
              keywords: ["thần số học", "số chủ đạo", "nhân số học", "năm cá nhân", "pitago", "pythagoras"], route: nil),
-        Tool(key: "tarot", title: "Tarot", place: "Chiêm tinh · lá hôm nay, trải bài chiêm nghiệm", icon: .duo(.tarot), tone: .chiem,
+        Tool(key: "tarot", title: "Tarot", place: "Chiêm tinh · lá hôm nay, trải bài chiêm nghiệm", icon: .flat("Tarot"), tone: .chiem,
              keywords: ["tarot", "bói bài", "lá bài hôm nay", "trải bài", "rút bài"], route: nil),
-        Tool(key: "thay", title: "Hỏi Thầy Lão Đại", place: "Hỏi chuyện ngày giờ, tuổi tác, phong tục", icon: .lac("HoiThay"), tone: .ngay,
+        Tool(key: "thay", title: "Hỏi Thầy Lão Đại", place: "Hỏi chuyện ngày giờ, tuổi tác, phong tục", icon: .flat("HoiThay"), tone: .ngay,
              keywords: ["thầy lão đại", "hỏi thầy", "thầy", "lão đại", "hỏi đáp", "tư vấn", "hỏi"], route: nil),
     ]
 }

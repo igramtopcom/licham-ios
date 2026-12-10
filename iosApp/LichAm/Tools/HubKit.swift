@@ -152,9 +152,9 @@ enum SVGPath {
 
 // MARK: - Màu nhóm
 
-/// Vai trò một lớp của icon sơn mài: M vàng thếp, P cẩn trứng, K nét khắc màu nền, G nét vàng, S son, SL nét son,
-/// H lỗ khoét màu nền, E nét kem, GT nét vàng mảnh.
-enum LacRole { case M, P, K, G, S, SL, H, E, GT }
+/// Vai trò một lớp của icon phẳng v3 (FlatGlyph Android). Tô: A vàng, C kem, R son (trên ô đỏ đổi sang kem), L tím trăng,
+/// D tím trăng nhạt, X khoét màu ô. Nét: K/K2 khoét màu ô (2,6/2,2), G/GN/GW vàng (3/2,4/3,8), E/ET kem (3/2), V/V2 tím (3,2/2,6), SN son (2,6).
+enum FlatRole { case A, C, R, L, D, X, K, K2, G, GN, GW, E, ET, V, V2, SN }
 
 let HubCream = Color(hex: 0xFFF3D6)
 let HubGold = Color(hex: 0xE8BE5A)
@@ -232,6 +232,9 @@ enum HubTone: CaseIterable {
         }
     }
 
+    /// Nền ô icon v3: như [fill], riêng Chiêm tinh đổi sang chàm tím cho hình tím trăng nổi.
+    var iconFill: Color { self == .chiem ? LAColor.dyn(0x2B2464, 0x3A3184) : fill }
+
     /// Nền nhạt cho nút tông nhạt.
     var bg: Color { mixDyn((0xFFFDF8, 0x1F1D19), hex, (0.10, 0.22)) }
 
@@ -252,49 +255,27 @@ enum HubTone: CaseIterable {
 
 // MARK: - Icon
 
-/// Icon hai lớp kiểu nét (lưới 24): nét chính kem, nhấn vàng. Dùng khi chưa có bản sơn mài (Bản đồ sao, Tarot).
-struct DuoIcon {
-    var base: [String]
-    var thin: [String] = []
-    var accent: [String] = []
-    var accentFill: [String] = []
-
-    static let banDoSao = DuoIcon(
-        base: ["M12 3.75a8.25 8.25 0 1 1 0 16.5a8.25 8.25 0 1 1 0-16.5z", "M3.75 12h3M17.25 12h3"],
-        thin: ["M12 6.75a5.25 5.25 0 1 1 0 10.5a5.25 5.25 0 1 1 0-10.5z", "M12 3.75v3M12 17.25v3"],
-        accentFill: ["M12 8.9L12.75 11.25L15.1 12L12.75 12.75L12 15.1L11.25 12.75L8.9 12L11.25 11.25z"])
-    static let tarot = DuoIcon(
-        base: ["M10.25 5.25h7a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5h-7a1.5 1.5 0 0 1-1.5-1.5V6.75a1.5 1.5 0 0 1 1.5-1.5z",
-               "M8.75 17.4L6.6 17.95a1.5 1.5 0 0 1-1.8-1.1L2.95 9.6a1.5 1.5 0 0 1 1.1-1.8L8.75 6.6"],
-        accentFill: ["M13.75 9.4L14.45 11.8L16.85 12.5L14.45 13.2L13.75 15.6L13.05 13.2L10.65 12.5L13.05 11.8z"])
-}
-
+/// Icon Tiện ích bộ v3 "sơn mài phẳng" theo tên (FlatIcons).
 enum HubIcon {
-    case lac(String)
-    case duo(DuoIcon)
+    case flat(String)
 
-    /// Icon sơn mài của một việc xem ngày (PurposeIcons + SonMaiIcons Android).
+    /// Icon của một việc xem ngày.
     static func purpose(_ code: String) -> HubIcon {
-        switch code {
-        case "DAT_BEP": return .lac("Bep")
-        case "KE_GIUONG": return .lac("Giuong")
-        default:
-            let name = "p_" + code.lowercased()
-            return .lac(SonMai.all[name] != nil ? name : "p_check")
-        }
+        let name = "p_" + code.lowercased()
+        return .flat(FlatIcons.all[name] != nil ? name : "p_check")
     }
 }
 
-private enum LacInk {
-    static let goldHi = Color(hex: 0xF2D27F)
-    static let gold = Color(hex: 0xE4BC62)
-    static let goldLo = Color(hex: 0xD9A94A)
-    static let egg = Color(hex: 0xF4EAD3)
+private enum FlatInk {
+    static let gold = Color(hex: 0xEDC66B)
+    static let cream = Color(hex: 0xF7EEDA)
     static let son = Color(hex: 0xC8432F)
+    static let lilac = Color(hex: 0xD9D0F7)
+    static let lilacDim = Color(hex: 0x9A8FD6)
 }
 
-/// Vẽ icon sơn mài trên ô màu [tile]: vàng thếp chuyển sắc chéo, cẩn trứng, son. [onRed]: ô đỏ thì chi tiết son đổi sang kem.
-struct LacGlyph: View {
+/// Vẽ icon phẳng trên ô màu [tile]. [onRed]: ô đỏ (Gia đình) thì chi tiết son đổi sang kem.
+struct FlatGlyph: View {
     let name: String
     let tile: Color
     var onRed = false
@@ -303,50 +284,39 @@ struct LacGlyph: View {
         Canvas { ctx, size in
             let k = min(size.width, size.height) / 48
             ctx.scaleBy(x: k, y: k)
-            let gold = GraphicsContext.Shading.linearGradient(Gradient(colors: [LacInk.goldHi, LacInk.gold, LacInk.goldLo]),
-                                                              startPoint: CGPoint(x: 4, y: 4), endPoint: CGPoint(x: 44, y: 44))
-            let son = GraphicsContext.Shading.color(onRed ? LacInk.egg : LacInk.son)
-            let egg = GraphicsContext.Shading.color(LacInk.egg)
+            let son = GraphicsContext.Shading.color(onRed ? FlatInk.cream : FlatInk.son)
+            let gold = GraphicsContext.Shading.color(FlatInk.gold)
+            let cream = GraphicsContext.Shading.color(FlatInk.cream)
+            let lilac = GraphicsContext.Shading.color(FlatInk.lilac)
             let base = GraphicsContext.Shading.color(tile)
             func st(_ w: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round) }
-            for (r, d) in SonMai.all[name] ?? [] {
+            for (r, d) in FlatIcons.all[name] ?? [] {
                 let p = SVGPath.parse(d)
                 switch r {
-                case .M: ctx.fill(p, with: gold)
-                case .P: ctx.fill(p, with: egg)
-                case .S: ctx.fill(p, with: son)
-                case .H: ctx.fill(p, with: base)
-                case .K: ctx.stroke(p, with: base, style: st(2.2))
-                case .G: ctx.stroke(p, with: gold, style: st(2.6))
-                case .SL: ctx.stroke(p, with: son, style: st(2.6))
-                case .E: ctx.stroke(p, with: egg, style: st(2.2))
-                case .GT: ctx.stroke(p, with: gold, style: st(1.5))
+                case .A: ctx.fill(p, with: gold)
+                case .C: ctx.fill(p, with: cream)
+                case .R: ctx.fill(p, with: son)
+                case .L: ctx.fill(p, with: lilac)
+                case .D: ctx.fill(p, with: .color(FlatInk.lilacDim))
+                case .X: ctx.fill(p, with: base)
+                case .K: ctx.stroke(p, with: base, style: st(2.6))
+                case .K2: ctx.stroke(p, with: base, style: st(2.2))
+                case .G: ctx.stroke(p, with: gold, style: st(3))
+                case .GN: ctx.stroke(p, with: gold, style: st(2.4))
+                case .GW: ctx.stroke(p, with: gold, style: st(3.8))
+                case .E: ctx.stroke(p, with: cream, style: st(3))
+                case .ET: ctx.stroke(p, with: cream, style: st(2))
+                case .V: ctx.stroke(p, with: lilac, style: st(3.2))
+                case .V2: ctx.stroke(p, with: lilac, style: st(2.6))
+                case .SN: ctx.stroke(p, with: son, style: st(2.6))
                 }
             }
         }
     }
 }
 
-/// Icon hai lớp kiểu nét trên lưới 24.
-struct DuoGlyph: View {
-    let icon: DuoIcon
-    var line: Color = HubCream
-    var accent: Color = HubGold
-
-    var body: some View {
-        Canvas { ctx, size in
-            let k = min(size.width, size.height) / 24
-            ctx.scaleBy(x: k, y: k)
-            func st(_ w: CGFloat) -> StrokeStyle { StrokeStyle(lineWidth: w, lineCap: .round, lineJoin: .round) }
-            for d in icon.base { ctx.stroke(SVGPath.parse(d), with: .color(line), style: st(1.75)) }
-            for d in icon.thin { ctx.stroke(SVGPath.parse(d), with: .color(line), style: st(1)) }
-            for d in icon.accent { ctx.stroke(SVGPath.parse(d), with: .color(accent), style: st(1.75)) }
-            for d in icon.accentFill { ctx.fill(SVGPath.parse(d), with: .color(accent)) }
-        }
-    }
-}
-
-/// Ô icon kiểu sơn mài: nền tô đặc màu nhóm, ánh sáng nhẹ phía trên, viền chỉ vàng mảnh bên trong.
+/// Ô icon phẳng v3 (FlatTile Android): một màu nhóm, không chuyển sắc, không chỉ vàng bên trong. Nền tối: viền kem mảnh ngoài
+/// cùng và một nét sáng rất nhẹ bên trong để ô đậm không chìm vào nền. Hình chiếm 70% ô.
 struct AppIcon: View {
     let icon: HubIcon
     let tone: HubTone
@@ -354,20 +324,18 @@ struct AppIcon: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let r = box * 0.29
-        let dark = scheme == .dark
+        let r = box * 18 / 64
+        let tile = tone.iconFill
         ZStack {
-            RoundedRectangle(cornerRadius: r, style: .continuous).fill(tone.fill)
-            RoundedRectangle(cornerRadius: r, style: .continuous)
-                .fill(LinearGradient(colors: [Color.white.opacity(0.09), .clear, Color.black.opacity(0.12)], startPoint: .top, endPoint: .bottom))
-            RoundedRectangle(cornerRadius: r - 3, style: .continuous).stroke(HubGold.opacity(dark ? 0.6 : 0.42), lineWidth: 1).padding(3)
-            if dark { RoundedRectangle(cornerRadius: r, style: .continuous).stroke(HubCream.opacity(0.16), lineWidth: 1) }
+            RoundedRectangle(cornerRadius: r, style: .continuous).fill(tile)
+            if scheme == .dark {
+                RoundedRectangle(cornerRadius: r, style: .continuous).strokeBorder(HubCream.opacity(0.26), lineWidth: box * 1.4 / 64)
+                RoundedRectangle(cornerRadius: r - box * 1.8 / 64, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: box * 1.6 / 64)
+                    .padding(box * 1.8 / 64)
+            }
             switch icon {
-            case .lac(let name):
-                LacGlyph(name: name, tile: tone.fill, onRed: tone == .giaDinh).frame(width: box * 0.70, height: box * 0.70)
-            case .duo(let d):
-                DuoGlyph(icon: d, accent: tone == .dong || tone == .thoCung ? HubCream.opacity(0.8) : HubGold)
-                    .frame(width: box * 0.54, height: box * 0.54)
+            case .flat(let name):
+                FlatGlyph(name: name, tile: tile, onRed: tone == .giaDinh).frame(width: box * 0.70, height: box * 0.70)
             }
         }
         .frame(width: box, height: box)
@@ -390,7 +358,7 @@ struct GroupSeal: View {
                 let k = size.width / 48
                 ctx.scaleBy(x: k, y: k)
                 ctx.fill(SVGPath.parse(glyph.0), with: .color(HubGold), style: FillStyle(eoFill: true))
-                if let s = glyph.1 { ctx.fill(SVGPath.parse(s), with: .color(LacInk.son), style: FillStyle(eoFill: true)) }
+                if let s = glyph.1 { ctx.fill(SVGPath.parse(s), with: .color(Color(hex: 0xC8432F)), style: FillStyle(eoFill: true)) }
             }
             .frame(width: 21, height: 21)
         }
@@ -525,28 +493,27 @@ extension View {
     }
 }
 
-/// Ô trong lưới: icon trên, tên dưới (tối đa 2 dòng). Sắp có: mờ, có nhãn nhỏ.
+/// Ô trong lưới: icon trên, tên dưới (tối đa 2 dòng). Công cụ sắp có trên iPhone trông như ô thường (như lưới Android),
+/// bấm vào thì báo sắp có.
 struct IconCell: View {
     let cell: HubCell
     var lines = 2
     var body: some View {
         Button(action: cell.action) {
             VStack(spacing: 6) {
-                AppIcon(icon: cell.icon, tone: cell.tone).opacity(cell.soon ? 0.45 : 1)
+                AppIcon(icon: cell.icon, tone: cell.tone)
                 Text(cell.label + String(repeating: "\n", count: max(0, lines - 1 - cell.label.filter { $0 == "\n" }.count)))
-                    .font(LAType.label).foregroundColor(cell.soon ? LAColor.ink2 : LAColor.ink)
+                    .font(LAType.label).foregroundColor(LAColor.ink)
                     .multilineTextAlignment(.center).lineLimit(2)
-                if cell.soon { Text("Sắp có").font(LAType.label).foregroundColor(LAColor.ink3) }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8).padding(.horizontal, 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(cell.soon)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(cell.label.replacingOccurrences(of: "\n", with: " ") + (cell.soon ? ", sắp có" : ""))
-        .accessibilityAddTraits(cell.soon ? AccessibilityTraits() : .isButton)
+        .accessibilityLabel(cell.label.replacingOccurrences(of: "\n", with: " ") + (cell.soon ? ", sắp có trên iPhone" : ""))
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -562,15 +529,12 @@ struct CellRow: View {
                     if let d = cell.desc { Text(d).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 4)
-                if cell.soon { Text("Sắp có").font(LAType.label).foregroundColor(LAColor.ink2) }
-                else { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(LAColor.ink3) }
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(LAColor.ink3)
             }
             .padding(.vertical, 6).frame(minHeight: 60)
-            .opacity(cell.soon ? 0.6 : 1)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(cell.soon)
         .accessibilityElement(children: .combine)
     }
 }
