@@ -365,6 +365,7 @@ struct XemTuoiView: View {
     @State private var goWedding = false
     @State private var goContract = false
     @State private var goBed = false
+    @State private var shareItem: SlipShare?
 
     private let ui = TuoiUi.shared
     private let a = TuAcc.normal
@@ -646,13 +647,22 @@ struct XemTuoiView: View {
             } else {
                 Button { goContract = true } label: { TuTonalButton(text: "Chọn ngày ký hợp đồng", a: a) }.buttonStyle(.plain)
             }
-            ShareLink(item: ui.shareText(r: p, business: business, years: ui.yearShareLines(list: years ?? []))) {
+            Button {
+                let card = TuoiShareCardView(c: ui.shareCard(r: p, business: business, years: years ?? []))
+                let text = ui.shareText(r: p, business: business, years: ui.yearShareLines(list: years ?? []))
+                if let img = ShareRender.image(card) { shareItem = SlipShare(image: img, text: text, title: "Phiếu xem tuổi") }
+            } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .semibold))
                     Text("Gửi phiếu kết quả").font(LAType.bodyStrong)
                 }
                 .foregroundColor(a.acc).frame(maxWidth: .infinity, minHeight: 48)
                 .overlay(Capsule().stroke(a.line, lineWidth: 1.5))
+            }
+            .buttonStyle(.plain)
+            .sheet(item: $shareItem) { it in SlipShareSheet(share: it) }
+            .fullScreenCover(isPresented: .constant(UserDefaults.standard.string(forKey: "qa_share_card") == "tuoi")) {
+                ScrollView { TuoiShareCardView(c: ui.shareCard(r: p, business: business, years: years ?? [])) }.background(Color(hex: 0xF6F1E7).ignoresSafeArea())
             }
         }
         .id("qa-talk")
@@ -1009,5 +1019,83 @@ struct XongDatView: View {
         }
         .background(LAColor.paper.ignoresSafeArea())
         .presentationDetents([.large])
+    }
+}
+
+// MARK: - Phiếu kết quả dạng ảnh (TuoiShareImage Android)
+
+/// Phiếu kết quả Xem tuổi để gửi Zalo: gáy xanh hai tuổi, mức chữ, câu dẫn, 5 điều, năm cưới, lời khuyên. Ngang 360 (ảnh 1080), cao theo nội dung.
+struct TuoiShareCardView: View {
+    let c: TuoiUi.ShareCard
+
+    private enum K {
+        static let bg = Color(hex: 0xF6F1E7), paper = Color(hex: 0xFFFDF8), ink = Color(hex: 0x1C2620), ink2 = Color(hex: 0x3E453F)
+        static let line = Color(hex: 0xE6DCC8), green = Color(hex: 0x1B6A3E), lunar = Color(hex: 0x945700)
+        static let gold = Color(hex: 0xE8BE5A), goldTint = Color(hex: 0xF3E6C8), cream = Color(hex: 0xFFF3D6)
+    }
+
+    private func f(_ size: CGFloat, _ w: Font.Weight = .regular) -> Font { ShareInk.font(size, w) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(c.head).font(f(10.7, .bold)).kerning(0.8).foregroundColor(K.gold)
+                Text(c.title).font(f(20, .bold)).foregroundColor(K.cream).padding(.top, 5)
+                ForEach(c.people, id: \.self) { Text($0).font(f(12.7, .medium)).foregroundColor(K.cream).padding(.top, 3) }
+            }
+            .padding(.horizontal, 19).padding(.top, 21).padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(K.green)
+            VStack(spacing: 2) {
+                Rectangle().fill(K.gold).frame(height: 1.3)
+                Rectangle().fill(K.gold).frame(height: 0.7)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(c.grade).font(f(22.7, .bold)).foregroundColor(K.green)
+                Text(c.lead).font(f(12.7)).foregroundColor(K.ink2).padding(.top, 3).padding(.bottom, 11)
+                rule(); label("5 điều xét theo tuổi")
+                ForEach(Array(c.facts.enumerated()), id: \.offset) { _, x in item(x) }
+                if !c.years.isEmpty {
+                    rule(); label("Năm cưới")
+                    ForEach(Array(c.years.enumerated()), id: \.offset) { _, x in item(x) }
+                }
+                rule()
+                Text(c.closing).font(f(12)).foregroundColor(K.ink2).padding(.bottom, 11)
+                Text(TuoiUi.shared.SHARE_FOOT).font(f(12, .bold)).foregroundColor(K.lunar)
+                    .padding(.horizontal, 11).padding(.vertical, 9).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(K.goldTint))
+                Color.clear.frame(height: 24)
+                HStack(spacing: 5) {
+                    Circle().fill(Color(hex: 0xEAD293)).frame(width: 11, height: 11)
+                    Text("Lịch Âm").font(f(13.3, .bold)).foregroundColor(K.lunar)
+                }
+                .frame(maxWidth: .infinity).padding(.bottom, 4)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 19).padding(.top, 19).padding(.bottom, 16)
+        }
+        .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(K.paper))
+        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .shadow(color: .black.opacity(0.08), radius: 2, y: 3)
+        .padding(16)
+        .frame(width: 360)
+        .background(K.bg)
+        .environment(\.colorScheme, .light)
+    }
+
+    private func label(_ t: String) -> some View {
+        Text(t.uppercased()).font(f(10.7, .bold)).kerning(0.6).foregroundColor(K.green).padding(.bottom, 6)
+    }
+
+    private func rule() -> some View {
+        Rectangle().fill(K.line).frame(height: 0.7).padding(.bottom, 11)
+    }
+
+    private func item(_ x: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(x.first ?? "").font(f(12.7, .bold)).foregroundColor(K.ink)
+            Text(x.count > 1 ? x[1] : "").font(f(12)).foregroundColor(K.ink2)
+        }
+        .padding(.bottom, 7)
     }
 }

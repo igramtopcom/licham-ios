@@ -12,6 +12,7 @@ struct DataView: View {
     @State private var importing = false
     @State private var pending: BackupContent?
     @State private var pendingBook: String?
+    @State private var pendingNotes: String?
     @State private var message: String?
     @State private var confirmDelete = false
     @AppStorage("backup.lastExport") private var lastExport: Double = 0
@@ -131,6 +132,7 @@ struct DataView: View {
                                             family: FamilyStore.shared.raw, keep: d.string(forKey: "backup.keep") ?? "",
                                             at: Int64(Date().timeIntervalSince1970 * 1000))
         if let book = d.string(forKey: "thaybook.items"), !book.isEmpty { text = BackupFile.shared.withThayBook(file: text, items: book) }
+        if !ThayMemoryStore.shared.notes.isEmpty { text = BackupFile.shared.withPref(file: text, group: "laodai", key: "notes", value: ThayMemoryStore.shared.raw) }
         let s = LunarCalendar.shared.jdToDate(jd: AppZone.todayJd())
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(BackupFile.shared.fileName(y: s.year, m: s.month, d: s.day))
         do { try text.write(to: url, atomically: true, encoding: .utf8); file = url } catch { file = nil }
@@ -156,6 +158,7 @@ struct DataView: View {
             return
         }
         pendingBook = BackupFile.shared.thayBook(raw: raw)
+        pendingNotes = BackupFile.shared.pref(raw: raw, group: "laodai", key: "notes")
         pending = c
     }
 
@@ -182,6 +185,7 @@ struct DataView: View {
         }
         VanKhanPrefs.shared.reload()
         if let b = pendingBook { ThayBookStore.shared.merge(json: b) }
+        if let n = pendingNotes { ThayMemoryStore.shared.merge(raw: n) }
         let old = d.string(forKey: "backup.keep") ?? ""
         d.set(old.isEmpty ? c.keep : BackupFile.shared.mergeKeep(old: old, new: c.keep), forKey: "backup.keep")
         message = BackupFile.shared.mergeLine(events: Int32(added), profile: filled, family: Int32(addedFamily))

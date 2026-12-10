@@ -135,6 +135,8 @@ xshot pick-houseday light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_bi
 xshot pick-years light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_scroll years
 xshot pick-house light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1985 -qa_pick_scroll houseyears
 xshot pick-house-full light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1985 -qa_full 1 -qa_span 365
+xshot pick-house-leader light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1982 -qa_full 1 -qa_pick_scroll houseyears
+xshot pick-house-leader-top light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1982 -qa_full 1
 xshot pick-travel-dark dark large 2026-12-09 10 -qa_tab 2 -qa_pick XUAT_HANH -qa_birth 1990
 xshot pick-bep light large 2026-12-09 10 -qa_tab 2 -qa_pick DAT_BEP -qa_birth 1985
 xshot pick-giuong light large 2026-12-09 10 -qa_tab 2 -qa_pick KE_GIUONG -qa_birth 1990 -qa_gender f -pick.bedPartner 1988
@@ -181,6 +183,7 @@ xshot tuoi-empty light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -
 xshot tuoi-pair light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992
 xshot tuoi-years light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992 -qa_tuoi_at years
 xshot tuoi-talk dark large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992 -qa_tuoi_at talk
+xshot tuoi-share light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992 -qa_tuoi_at talk -qa_share_card tuoi
 xshot tuoi-sheet light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992 -qa_tuoi_sheet 2
 xshot tuoi-bed light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.wife 1992 -qa_tuoi_bed 1
 xshot tuoi-biz light large 2026-12-09 10 -qa_tab 2 -qa_tuoi 1 -qa_birth 1989 -qa_gender m -tuoi.business 1 -tuoi.bYear 1985 -tuoi.bMale 0
@@ -252,6 +255,8 @@ xshot ls-list light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed
 xshot ls-new light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen new
 xshot ls-free light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_intro 1 -qa_ls_screen chart:seed
 xshot ls-full light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_read 1 -qa_plus plus -qa_ls_screen chart:seed
+xshot ls-export light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen "chart:seed>export:seed"
+xshot ls-export-dark dark large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen "chart:seed>export:seed"
 xshot ls-ask light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_read 1 -qa_plus plus -qa_ls_screen chart:seed -qa_ls_scroll ask -laso.worries.seed "(cong_viec,tinh_cam=1)"
 xshot ls-ask-free light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_intro 1 -qa_ls_screen chart:seed -qa_ls_scroll ask -laso.worries.seed "(tien_bac)"
 xshot ls-grid light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen chart:seed:grid
@@ -306,8 +311,10 @@ xshot th-empty light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo empty
 xshot th-chat light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo chat
 xshot th-dark dark large 2026-12-09 10 -qa_tab 2 -qa_thay_demo thinking
 xshot th-error light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo error
+xshot th-memory light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo chat -qa_thay_memory 1
 xshot th-off light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo off
 xshot th-book light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo chat -qa_thay_book demo
+xshot th-book-card light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo chat -qa_thay_book demo -qa_share_card thay
 xshot th-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_thay_demo chat
 xshot wg-light light large 2026-12-09 10 -qa_tab 2 -qa_widget 1
 xshot wg-dark dark large 2027-02-06 9 -qa_tab 2 -qa_widget 1

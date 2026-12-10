@@ -142,22 +142,23 @@ struct SlipShare: Identifiable {
     let id = UUID()
     let image: Image
     let text: String
+    var title = "Phiếu ngày"
 }
 
 /// Xem trước phiếu rồi gửi (Zalo, in, lưu ảnh), chữ của phiếu đi kèm.
-private struct SlipShareSheet: View {
+struct SlipShareSheet: View {
     let share: SlipShare
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             ScrollView { share.image.resizable().scaledToFit().padding(16) }
                 .background(LAColor.bg.ignoresSafeArea())
-                .navigationTitle("Phiếu ngày")
+                .navigationTitle(share.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        ShareLink(item: share.image, message: Text(share.text), preview: SharePreview("Phiếu ngày", image: share.image)) { Text("Gửi") }
+                        ShareLink(item: share.image, message: Text(share.text), preview: SharePreview(share.title, image: share.image)) { Text("Gửi") }
                     }
                 }
         }

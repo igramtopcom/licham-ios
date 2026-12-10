@@ -186,6 +186,7 @@ struct LaSoView: View {
         if top.hasPrefix("story:") { return "Bài luận" }
         if top.hasPrefix("palace:") { return "Cung" }
         if top.hasPrefix("year:") { return "Tiểu vận" }
+        if top.hasPrefix("export:") { return "Tải lá số" }
         return "Lá số tử vi"
     }
 
@@ -234,6 +235,8 @@ private struct LSPage: View {
             LSStoryScreen(rec: r, index: n, go: go, replaceTop: replaceTop)
         } else if p.count == 3, p[0] == "palace", let r = store.record(p[1]), let k = Int(p[2]) {
             LSPalaceScreen(rec: r, start: k, go: go)
+        } else if p.count == 2, p[0] == "export", let r = store.record(p[1]) {
+            LSExportScreen(rec: r)
         } else if p.count == 3, p[0] == "year", let r = store.record(p[1]), let y = Int(p[2]) {
             LSYearScreen(rec: r, year: y, replaceTop: replaceTop)
         } else {
@@ -572,6 +575,12 @@ private struct LSChartScreen: View {
                     Text("\(rec.male ? "Nam" : "Nữ") · \(LaSoUi.shared.yearLabel(input: c.input)) · \(rec.hourText)").font(LAType.secondary).foregroundColor(LAColor.ink2)
                 }
                 Spacer()
+                if rec.hour >= 0 {
+                    Button { go("export:\(rec.id)") } label: {
+                        Image(systemName: "square.and.arrow.down").font(.system(size: 17, weight: .semibold)).foregroundColor(LAColor.lunar).frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Tải lá số")
+                }
                 LSLink(text: "Sửa", chevron: false) { go("edit:\(rec.id)") }
             }
             .padding(.horizontal, 4)
@@ -1214,20 +1223,25 @@ private struct LSGrid: View {
     let c: Chart
     let sel: Int32
     let year: Bool
+    /// Ảnh tải về: bề rộng cố định, ẩn họ tên hay ngày giờ sinh, có vẽ tam phương không.
+    var width: CGFloat? = nil
+    var marks = true
+    var showName = true
+    var showBirth = true
     let onSelect: (Int32) -> Void
     private let line: CGFloat = 1
     private let cellH: CGFloat = 166
 
     var body: some View {
-        let w = UIScreen.main.bounds.width - 32
+        let w = width ?? (UIScreen.main.bounds.width - 32)
         let cw = (w - line * 5) / 4
-        let tp = Set(LaSoUi.shared.tamPhuong(chi: sel).map { $0.int32Value })
+        let tp = sel < 0 ? Set<Int32>() : Set(LaSoUi.shared.tamPhuong(chi: sel).map { $0.int32Value })
         let cells = (0..<12).map { LaSoUi.shared.cell(c: c, chi: Int32($0), year: year) }
         VStack(spacing: line) {
             HStack(spacing: line) { ForEach([5, 6, 7, 8], id: \.self) { cellView($0, cells, tp, cw) } }
             HStack(spacing: line) {
                 VStack(spacing: line) { ForEach([4, 3], id: \.self) { cellView($0, cells, tp, cw) } }
-                LSCenter(rec: rec, c: c, sel: sel).frame(width: cw * 2 + line, height: cellH * 2 + line)
+                LSCenter(rec: rec, c: c, sel: sel, marks: marks && sel >= 0, showName: showName, showBirth: showBirth).frame(width: cw * 2 + line, height: cellH * 2 + line)
                 VStack(spacing: line) { ForEach([9, 10], id: \.self) { cellView($0, cells, tp, cw) } }
             }
             HStack(spacing: line) { ForEach([2, 1, 0, 11], id: \.self) { cellView($0, cells, tp, cw) } }
@@ -1322,11 +1336,14 @@ private struct LSCenter: View {
     let rec: LSRecord
     let c: Chart
     let sel: Int32
+    var marks = true
+    var showName = true
+    var showBirth = true
 
     var body: some View {
         ZStack {
             tb
-            Canvas { ctx, size in
+            if marks { Canvas { ctx, size in
                 let inset: CGFloat = 12
                 func pt(_ chi: Int32) -> CGPoint {
                     let a = LaSoUi.shared.anchor(chi: chi).map { CGFloat($0.floatValue) }
@@ -1340,13 +1357,13 @@ private struct LSCenter: View {
                 ctx.stroke(dash, with: .color(LAColor.lunar.opacity(0.35)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 for p in [b, d, x] { ctx.fill(Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)), with: .color(LAColor.lunar.opacity(0.75))) }
                 ctx.fill(Path(ellipseIn: CGRect(x: a.x - 4.5, y: a.y - 4.5, width: 9, height: 9)), with: .color(LAColor.lunar))
-            }
+            } }
             Rectangle().stroke(tbTitle.opacity(0.35), lineWidth: 1).padding(5)
             VStack(spacing: 1) {
                 Text("Lá số tử vi").font(LAType.chip).foregroundColor(tbTitle)
-                Text(rec.name.isEmpty ? "Lá số" : rec.name).font(.custom("PlayfairDisplay-Bold", size: 16.5, relativeTo: .body)).foregroundColor(tbInk)
+                Text(rec.name.isEmpty || !showName ? "Lá số" : rec.name).font(.custom("PlayfairDisplay-Bold", size: 16.5, relativeTo: .body)).foregroundColor(tbInk)
                     .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).padding(.top, 2).padding(.bottom, 5)
-                ForEach(LaSoUi.shared.centerLines(c: c, day: Int32(rec.d), month: Int32(rec.m), year: Int32(rec.y), hour: Int32(rec.hour), minute: Int32(rec.minute)), id: \.self) { l in
+                ForEach(showBirth ? LaSoUi.shared.centerLines(c: c, day: Int32(rec.d), month: Int32(rec.m), year: Int32(rec.y), hour: Int32(rec.hour), minute: Int32(rec.minute)) : [], id: \.self) { l in
                     Text(l).font(LAType.meta).foregroundColor(tbInk).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 Rectangle().fill(tbTitle.opacity(0.3)).frame(height: 1).padding(.vertical, 6).padding(.horizontal, 12)
@@ -1961,5 +1978,138 @@ struct LSCitySheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - Tải lá số
+
+/// Ảnh lá số đủ sao 12 cung để lưu, gửi (LaSoExport Android): có tên ứng dụng Lịch Âm để người nhận biết nguồn.
+private struct LSExportCard: View {
+    let rec: LSRecord
+    let c: Chart
+    let showName: Bool
+    let showBirth: Bool
+    let tamHop: Bool
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("Lá số tử vi" + (showName && !rec.name.isEmpty ? ": " + rec.name : "")).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+            Text("\(rec.male ? "Nam" : "Nữ") · \(LaSoUi.shared.yearLabel(input: c.input))").font(LAType.label).foregroundColor(LAColor.ink2)
+            LSGrid(rec: rec, c: c, sel: tamHop ? c.menh : -1, year: false, width: 398, marks: tamHop, showName: showName, showBirth: showBirth) { _ in }
+            Text("Lập bằng ứng dụng Lịch Âm").font(LAType.label).foregroundColor(LAColor.lunar)
+        }
+        .padding(16)
+        .frame(width: 430)
+        .background(LAColor.bg)
+    }
+}
+
+/// Màn "Tải lá số": ảnh đầu màn, tùy chọn ảnh gập lại, chia sẻ hay lưu ảnh, gửi dạng chữ.
+private struct LSExportScreen: View {
+    let rec: LSRecord
+    @State private var showName = true
+    @State private var showBirth = false
+    @State private var dark = false
+    @State private var tamHop = false
+    @State private var more = false
+    @State private var img: UIImage?
+    @State private var full = false
+
+    var body: some View {
+        let c = rec.chart()
+        VStack(alignment: .leading, spacing: 12) {
+            Button { if img != nil { full = true } } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2)
+                    if let img { Image(uiImage: img).resizable().scaledToFit() } else { ProgressView().tint(LAColor.lunar) }
+                }
+                .aspectRatio(img.map { $0.size.width / $0.size.height } ?? 0.7, contentMode: .fit)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(LAColor.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Lá số đủ sao 12 cung của \(rec.name.isEmpty ? "lá số" : rec.name)")
+            .accessibilityHint("Xem to")
+            Text("Bản in lá số đủ sao 12 cung, có tên ứng dụng Lịch Âm để người nhận biết nguồn. Chạm ảnh để xem to.")
+                .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+            LSCard(gap: 0) {
+                Button { more.toggle() } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Tùy chọn ảnh").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                            Text(summary).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Image(systemName: more ? "chevron.up" : "chevron.down").font(.system(size: 14, weight: .semibold)).foregroundColor(LAColor.ink2)
+                    }
+                    .frame(minHeight: 56).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if more {
+                    toggle("Hiện họ tên", "Tắt khi gửi cho người ngoài", $showName)
+                    toggle("Hiện ngày giờ sinh", "Ngày dương, ngày âm, can chi tháng ngày giờ", $showBirth)
+                    toggle("Nền tối", "Để xem trên máy; in thì dùng nền sáng", $dark)
+                    toggle("Tam phương tứ chính cung Mệnh", "Đánh dấu hai cung tam hợp, cung xung chiếu của cung Mệnh", $tamHop)
+                    if !showName || !showBirth {
+                        Text("Người rành tử vi vẫn có thể suy ra tháng và giờ sinh từ vị trí các sao.").font(LAType.label).foregroundColor(LAColor.ink2)
+                            .fixedSize(horizontal: false, vertical: true).padding(.vertical, 6)
+                    }
+                }
+            }
+            if let img {
+                let im = Image(uiImage: img)
+                ShareLink(item: im, message: Text("Lá số tử vi lập bằng ứng dụng Lịch Âm"), preview: SharePreview("Lá số tử vi", image: im)) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold))
+                        Text("Chia sẻ hoặc lưu ảnh").font(LAType.bodyStrong)
+                    }
+                    .foregroundColor(lsOnFill).frame(maxWidth: .infinity, minHeight: 52).background(Capsule().fill(lsFill))
+                }
+            }
+            ShareLink(item: LaSoUi.shared.shareText(c: c, name: rec.name, showName: showName, showBirth: showBirth)) {
+                Text("Gửi dạng chữ").font(LAType.secondaryStrong).foregroundColor(LAColor.lunar).frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+        .task(id: "\(showName)\(showBirth)\(dark)\(tamHop)") { render(c) }
+        .fullScreenCover(isPresented: $full) {
+            ZStack(alignment: .topTrailing) {
+                Color.black.ignoresSafeArea()
+                if let img {
+                    ScrollView([.horizontal, .vertical]) { Image(uiImage: img).resizable().scaledToFit().frame(width: UIScreen.main.bounds.width * 2) }
+                }
+                Button { full = false } label: {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(width: 44, height: 44)
+                        .background(Circle().fill(Color.white.opacity(0.2)))
+                }
+                .padding(16).accessibilityLabel("Đóng")
+            }
+        }
+    }
+
+    private var summary: String {
+        let parts = [showName ? "có họ tên" : "ẩn họ tên", showBirth ? "có ngày giờ sinh" : "ẩn ngày giờ sinh"] + (dark ? ["nền tối"] : []) + (tamHop ? ["có tam phương tứ chính"] : [])
+        let s = parts.joined(separator: ", ")
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+
+    @MainActor private func render(_ c: Chart) {
+        let v = LSExportCard(rec: rec, c: c, showName: showName, showBirth: showBirth, tamHop: tamHop)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .environment(\.dynamicTypeSize, .large)
+        let r = ImageRenderer(content: v)
+        r.scale = 3
+        img = r.uiImage
+    }
+
+    private func toggle(_ t: String, _ sub: String, _ on: Binding<Bool>) -> some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(LAColor.line).frame(height: 1)
+            Toggle(isOn: on) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                    Text(sub).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(LAColor.lunar).padding(.vertical, 8)
+        }
     }
 }

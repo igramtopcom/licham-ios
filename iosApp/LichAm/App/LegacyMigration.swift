@@ -7,6 +7,7 @@ import LichAmCore
 /// - Sự kiện của bạn: hộp Hive `Documents/events_box_v1.hive` (bản 2.x chỉ lưu trên máy).
 /// - Hồ sơ: `flutter.user` trong UserDefaults (shared_preferences) hoặc `user` trong `Documents/GetStorage.gs`: năm sinh, giới tính, tên,
 ///   chỉ điền chỗ bản mới còn trống.
+/// - Người thân: `family_members` trong GetStorage (hoặc `familyMembers` của `user`), chỉ thêm người chưa có.
 /// - Hủy nhắc cũ của flutter_local_notifications (mã số thuần), bản mới tự hẹn lại.
 /// KHÔNG xóa tệp nào của bản cũ.
 enum LegacyMigration {
@@ -30,17 +31,24 @@ enum LegacyMigration {
         }
 
         var user = d.string(forKey: "flutter.user")
-        if user == nil, let docs {
+        var storage: String? = nil
+        if let docs {
             for name in ["GetStorage.gs", "GetStorage.bak"] {
-                if let raw = try? String(contentsOf: docs.appendingPathComponent(name), encoding: .utf8),
-                   let u = LegacyIos.shared.userFromGetStorage(raw: raw) { user = u; break }
+                if let raw = try? String(contentsOf: docs.appendingPathComponent(name), encoding: .utf8), !raw.isEmpty { storage = raw; break }
             }
         }
+        if user == nil, let raw = storage { user = LegacyIos.shared.userFromGetStorage(raw: raw) }
         if let p = LegacyIos.shared.profile(userJson: user, skippedForm: d.bool(forKey: "flutter.user_skipped_form")) {
             let store = ProfileStore.shared
             if store.birthYear == nil, p.birthYear > 0 { store.birthYear = Int(p.birthYear); report.append("năm sinh") }
             if store.female == nil, p.female >= 0 { store.female = p.female == 1 }
             if store.name.trimmingCharacters(in: .whitespaces).isEmpty, !p.name.isEmpty { store.name = p.name; report.append("tên") }
+        }
+
+        let fam = LegacyIos.shared.family(getStorageRaw: storage, userJson: user)
+        if !fam.isEmpty {
+            let n = FamilyStore.shared.addMissing(fam)
+            if n > 0 { report.append("\(n) người thân") }
         }
 
         // flutter_local_notifications trên iOS đặt mã nhắc là số; nhắc của bản mới có tiền tố (ev:, gq:, tet:…).

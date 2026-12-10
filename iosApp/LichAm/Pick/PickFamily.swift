@@ -209,6 +209,12 @@ struct PickHouseDayCard: View {
     let pinned: String?
     let onDay: () -> Void
     let onClear: () -> Void
+    /// Bản đầy đủ: người đứng lễ đang dùng (0 không có), chọn tuổi mượn ngay trong thẻ.
+    var leaderNow: Int32 = 0
+    var leaderAuto = false
+    var onChoose: ((Int32) -> Void)? = nil
+    var onOther: () -> Void = {}
+    @State private var pickOpen = false
 
     var body: some View {
         let hh = HouseHours.shared
@@ -248,6 +254,23 @@ struct PickHouseDayCard: View {
                                     if let c = st.clock { Text(c).font(LAType.bodyStrong).foregroundColor(LAColor.acc) }
                                     Text(st.why).font(LAType.secondary).foregroundColor(LAColor.ink2)
                                     if let t = st.todo { Text(t).font(LAType.secondary).foregroundColor(LAColor.ink) }
+                                }
+                            }
+                        }
+                        if let onChoose, HouseLeaderUi.shared.canPick(p: p) {
+                            Button { pickOpen.toggle() } label: {
+                                Text(HouseLeaderUi.shared.pickLabel(p: p)).font(LAType.secondaryStrong).foregroundColor(LAColor.acc).frame(minHeight: 44)
+                            }
+                            .buttonStyle(.plain)
+                            if pickOpen {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(HouseLeaderUi.shared.dayLine(p: p)).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                                    FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
+                                        ForEach(HouseLeaderUi.shared.dayChips(p: p), id: \.year) { c in
+                                            LeaderChipView(text: c.label, on: c.year == leaderNow, auto: leaderAuto && c.year == leaderNow) { pickOpen = false; onChoose(c.year) }
+                                        }
+                                        LeaderChipView(text: "Tuổi khác", on: false) { pickOpen = false; onOther() }
+                                    }
                                 }
                             }
                         }

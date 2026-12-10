@@ -181,8 +181,11 @@ final class ThayChat: ObservableObject {
         let off = TimeZone.current.secondsFromGMT()
         let offLabel = "UTC" + (off >= 0 ? "+" : "-")
             + (off % 3600 == 0 ? "\(abs(off) / 3600)" : String(format: "%d:%02d", abs(off) / 3600, abs(off) % 3600 / 60))
+        let mem = ThayMemoryStore.shared
+        let personal = ThayMemory.shared.block(name: p.name, memory: mem.on, family: FamilyStore.shared.members, events: EventStore.shared.events,
+                                               today: today, lastPurpose: nil, notes: mem.notes)
         let context = ThayCore.shared.context(today: today, birthYear: by, female: g, name: p.name, vietnam: off == 25200,
-                                              offsetLabel: offLabel, screen: extra.isEmpty ? screen : screen + "\n" + extra)
+                                              offsetLabel: offLabel, screen: extra.isEmpty ? screen : screen + "\n" + extra, personal: personal)
         let cal = Calendar.current
         let now = String(format: "%d:%02d", cal.component(.hour, from: Date()), cal.component(.minute, from: Date()))
         let upto = max(0, msgs.count - 2)
@@ -242,6 +245,7 @@ final class ThayChat: ObservableObject {
                 let shown = clean(text)
                 if !ended && shown.isEmpty { fail("", "Thầy chưa trả lời được, bạn thử lại sau nhé.", code: "empty"); return }
                 setLast { $0.pending = false; $0.status = nil; $0.text = shown }
+                mem.learn(text, question: q)
                 return
             }
             if !text.isEmpty && !text.hasSuffix("\n") { text += "\n\n" }
@@ -316,6 +320,8 @@ struct ThayView: View {
     @State private var confirmNew = false
     @ObservedObject private var book = ThayBookStore.shared
     @State private var bookOpen = false
+    @ObservedObject private var memory = ThayMemoryStore.shared
+    @State private var memoryOpen = UserDefaults.standard.string(forKey: "qa_thay_memory") == "1"
     @State private var bookFull = false
     @State private var sentInitial = false
     @FocusState private var typing: Bool
@@ -336,6 +342,11 @@ struct ThayView: View {
                             fenceLine
                             intro
                         }
+                        Button { memoryOpen = true } label: {
+                            Text(ThayMemory.shared.linkLabel(memory: memory.on, count: Int32(memory.notes.count)))
+                                .font(LAType.secondaryMedium).foregroundColor(LAColor.acc).frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
                         Color.clear.frame(height: 4).id("end")
                     }
                     .padding(.horizontal, 16).padding(.vertical, 8)
@@ -358,6 +369,7 @@ struct ThayView: View {
             if let q = initial, !q.isEmpty, !sentInitial { sentInitial = true; chat.newChat(); chat.ask(q) }
         }
         .sheet(isPresented: $bookOpen) { ThayBookView() }
+        .sheet(isPresented: $memoryOpen) { ThayMemorySheet().presentationDetents([.medium, .large]) }
         .alert("Sổ đã đủ \(ThayBookText.shared.MAX) lời", isPresented: $bookFull) {
             Button("Đóng", role: .cancel) {}
         } message: { Text("Xóa bớt lời cũ để lưu thêm.") }
@@ -780,5 +792,98 @@ extension View {
     /// Gắn nút Thầy nổi cho màn [screen]; [extra] dựng bối cảnh lúc mở (đọc trạng thái mới nhất của màn).
     func thayFloat(_ screen: String, suggestions: [String] = [], extra: @escaping () -> String = { "" }) -> some View {
         modifier(ThayFloat(screen: screen, suggestions: suggestions, extra: extra))
+    }
+}
+
+// MARK: - Thầy ghi nhớ (Android LaoDaiMemory, ThayMemoryDialog)
+
+/// Ghi nhớ Thầy rút ra từ cuộc trò chuyện (dòng "§nhớ:"), lưu trên máy; tắt thì Thầy chỉ biết hồ sơ.
+final class ThayMemoryStore: ObservableObject {
+    static let shared = ThayMemoryStore()
+    private let d = UserDefaults.standard
+    private let key = "laodai.notes"
+    private let onKey = "laodai.memory"
+    @Published private(set) var notes: [ThayMemory.Note] = []
+    @Published var on: Bool { didSet { d.set(on, forKey: onKey) } }
+
+    private init() {
+        on = d.object(forKey: onKey) as? Bool ?? true
+        notes = ThayMemory.shared.decode(raw: d.string(forKey: key) ?? "[]")
+        if d.string(forKey: "qa_thay_memory") == "1" && notes.isEmpty {
+            notes = [ThayMemory.Note(day: "2026-12-08", text: "Đang tính chuyển nhà đầu năm 2027"),
+                     ThayMemory.Note(day: "2026-12-05", text: "Mẹ sắp mổ mắt, muốn chọn ngày")]
+        }
+    }
+
+    var raw: String { ThayMemory.shared.encode(list: notes) }
+
+    private func save(_ list: [ThayMemory.Note]) {
+        notes = list
+        d.set(ThayMemory.shared.encode(list: list), forKey: key)
+    }
+
+    /// Lấy các dòng "§nhớ:" trong lời Thầy (chỉ khi đang bật ghi nhớ).
+    func learn(_ text: String, question: String) {
+        guard on else { return }
+        let found = ThayMemory.shared.notesOf(text: text)
+        if found.isEmpty { return }
+        let s = LunarCalendar.shared.jdToDate(jd: AppZone.todayJd())
+        let day = String(format: "%04d-%02d-%02d", Int(s.year), Int(s.month), Int(s.day))
+        save(ThayMemory.shared.add(existing: notes, texts: found, question: question, today: day))
+    }
+
+    func remove(at i: Int) { save(ThayMemory.shared.remove(existing: notes, index: Int32(i))) }
+    func clear() { save([]) }
+
+    /// Gộp từ tệp sao lưu: thêm điều chưa có, giữ tối đa 10.
+    func merge(raw: String) {
+        let incoming = ThayMemory.shared.decode(raw: raw)
+        let have = Set(notes.map { $0.text.lowercased() })
+        let add = incoming.filter { !have.contains($0.text.lowercased()) }
+        if add.isEmpty { return }
+        save(Array((notes + add).sorted { $0.day > $1.day }.prefix(Int(ThayMemory.shared.MAX_NOTES))))
+    }
+}
+
+struct ThayMemorySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var store = ThayMemoryStore.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Thầy ghi nhớ").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Đóng") { dismiss() }.font(LAType.secondaryStrong).foregroundColor(LAColor.ink2).frame(minHeight: 44)
+            }
+            Text(ThayMemory.shared.intro(memory: store.on)).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if store.on && store.notes.isEmpty {
+                        Text(ThayMemory.shared.EMPTY).font(LAType.secondary).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if store.on {
+                        ForEach(Array(store.notes.enumerated()), id: \.offset) { i, n in
+                            HStack(alignment: .center, spacing: 8) {
+                                Text(n.text).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                Button("Xóa") { store.remove(at: i) }.font(LAType.secondaryStrong).foregroundColor(LAColor.acc).frame(minWidth: 44, minHeight: 44)
+                                    .accessibilityLabel("Xóa ghi nhớ: \(n.text)")
+                            }
+                            if i < store.notes.count - 1 { Rectangle().fill(LAColor.line).frame(height: 1) }
+                        }
+                    }
+                }
+            }
+            HStack(spacing: 16) {
+                if store.on && !store.notes.isEmpty {
+                    Button("Xóa hết") { store.clear() }.font(LAType.secondaryStrong).foregroundColor(LAColor.ink2).frame(minHeight: 44)
+                }
+                Spacer()
+                Button(store.on ? "Tắt ghi nhớ" : "Bật ghi nhớ") { store.on.toggle() }.font(LAType.secondaryStrong).foregroundColor(LAColor.acc).frame(minHeight: 44)
+            }
+        }
+        .padding(20)
+        .background(LAColor.paper.ignoresSafeArea())
     }
 }

@@ -208,6 +208,72 @@ object LegacyIos {
         return Profile(by ?: -1, if (by != null) g else -1, cleanName)
     }
 
+    private val CHI_NAMES = listOf("Tý", "Sửu", "Dần", "Mão", "Thìn", "Tỵ", "Ngọ", "Mùi", "Thân", "Dậu", "Tuất", "Hợi")
+
+    /** Giờ sinh 2.x: "Giờ Mão (05-07h)" hoặc "HH:mm" → 0 (Tý) … 11 (Hợi), -1 không rõ (Android LegacyConvert.birthHour). */
+    fun birthHour(raw: String?): Int {
+        val s = raw?.trim().orEmpty()
+        if (s.isEmpty()) return -1
+        CHI_NAMES.indexOfFirst { Regex("(^|[^\\p{L}])" + it + "($|[^\\p{L}])", RegexOption.IGNORE_CASE).containsMatchIn(s) }.takeIf { it >= 0 }?.let { return it }
+        val h = Regex("""^(\d{1,2}):(\d{2})""").find(s)?.groupValues?.get(1)?.toIntOrNull() ?: return -1
+        return if (h in 0..23) ((h + 1) / 2) % 12 else -1
+    }
+
+    /** Quan hệ 2.x → [mã quan hệ mới, giới tính -1/0/1] (Android LegacyConvert.relation). */
+    fun relation(raw: String?): Pair<String, Int> = when (fold(raw.orEmpty())) {
+        "bo", "cha", "ba bo" -> "bo" to 0
+        "me", "ma" -> "me" to 1
+        "ong", "ong noi", "ong ngoai" -> "ong" to 0
+        "ba", "ba noi", "ba ngoai" -> "ba" to 1
+        "vo" -> "vo" to 1
+        "chong" -> "chong" to 0
+        "con trai" -> "ct" to 0
+        "con gai" -> "cg" to 1
+        "con dau" -> "cd" to 1
+        "con re" -> "cr" to 0
+        "anh trai", "anh", "em trai" -> "ace" to 0
+        "chi gai", "chi", "em gai" -> "ace" to 1
+        "nguoi yeu" -> "ny" to -1
+        else -> "khac" to -1
+    }
+
+    private val RELATION_LABEL = mapOf("bo" to "Bố", "me" to "Mẹ", "ong" to "Ông", "ba" to "Bà", "vo" to "Vợ", "chong" to "Chồng", "ct" to "Con trai",
+        "cg" to "Con gái", "cd" to "Con dâu", "cr" to "Con rể", "ace" to "Anh chị em", "ny" to "Người yêu", "khac" to "Khác")
+
+    /**
+     * Người thân 2.x: `family_members` trong GetStorage (chuỗi JSON hoặc mảng) hoặc `familyMembers` trong `user` (Android LegacyMigrator).
+     * Bỏ người không có ngày sinh hợp lệ; mã "v2-<id cũ>" để chạy lại không thêm trùng.
+     */
+    fun family(getStorageRaw: String?, userJson: String?): List<com.rvn.licham.core.home.FamilyMember> {
+        fun arr(v: JsonElement?): JsonArray? = when (v) {
+            is JsonArray -> v
+            is JsonPrimitive -> if (v.isString) runCatching { Json.parseToJsonElement(v.content) as? JsonArray }.getOrNull() else null
+            else -> null
+        }
+        val root = getStorageRaw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
+        val user = userJson?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
+        val list = arr(root?.get("family_members")) ?: arr(user?.get("familyMembers")) ?: return emptyList()
+        val out = mutableListOf<com.rvn.licham.core.home.FamilyMember>()
+        val ids = mutableSetOf<String>()
+        list.forEachIndexed { i, e ->
+            val o = e as? JsonObject ?: return@forEachIndexed
+            fun s(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val p = Regex("""(\d{4})-(\d{2})-(\d{2})""").find(s("birthDate") ?: return@forEachIndexed)?.groupValues ?: return@forEachIndexed
+            val y = p[1].toInt(); val m = p[2].toInt(); val d = p[3].toInt()
+            if (y !in 1900..2100 || m !in 1..12 || d !in 1..31) return@forEachIndexed
+            val id = "v2-" + (o["id"] as? JsonPrimitive)?.content.orEmpty().ifEmpty { "$i" }
+            if (!ids.add(id)) return@forEachIndexed
+            val (rel, relGender) = relation(s("relationship"))
+            val g = if (relGender >= 0) relGender else when (fold(s("gender").orEmpty())) { "male", "nam", "m", "trai" -> 0; "female", "nu", "f", "gai" -> 1; else -> -1 }
+            val ly = LunarCalendar.jdToLunar(LunarCalendar.jdFromDate(d, m, y)).year
+            val name = s("name")?.trim().orEmpty().ifEmpty { RELATION_LABEL[rel] ?: "Khác" }
+            com.rvn.licham.core.home.Family.sanitized(
+                com.rvn.licham.core.home.FamilyMember(id, rel, name, g, ly, y, m, d, remind = false, remindLunar = false, hour = birthHour(s("birthTime")))
+            )?.let { out += it }
+        }
+        return out
+    }
+
     /** GetStorage.gs: một tệp JSON {khóa: giá trị}; `user` lưu dạng chuỗi JSON hoặc đối tượng. Trả chuỗi JSON của `user`. */
     fun userFromGetStorage(raw: String?): String? {
         val root = raw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject ?: return null

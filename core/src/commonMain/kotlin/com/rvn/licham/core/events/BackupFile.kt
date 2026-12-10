@@ -114,6 +114,23 @@ object BackupFile {
         return JsonObject(root).toString()
     }
 
+    /** Một khóa chữ trong prefs [group] của tệp (như "laodai"/"notes": ghi nhớ của Thầy). */
+    fun pref(raw: String, group: String, key: String): String? {
+        val prefs = obj(raw)?.get("prefs")?.let { runCatching { it.jsonObject }.getOrNull() } ?: return null
+        return str(prefs[group]?.let { runCatching { it.jsonObject }.getOrNull() }, key)
+    }
+
+    /** Đặt một khóa chữ vào prefs [group] của tệp đã xuất. */
+    fun withPref(file: String, group: String, key: String, value: String): String {
+        val root = obj(file)?.toMutableMap() ?: return file
+        val prefs = root["prefs"]?.let { runCatching { it.jsonObject }.getOrNull() }?.toMutableMap() ?: return file
+        val g = (prefs[group]?.let { runCatching { it.jsonObject }.getOrNull() } ?: JsonObject(emptyMap())).toMutableMap()
+        g[key] = s(value)
+        prefs[group] = JsonObject(g)
+        root["prefs"] = JsonObject(prefs)
+        return JsonObject(root).toString()
+    }
+
     /** Gộp phần giữ lại của tệp mới vào phần đã có: chỉ thêm khóa chưa có (như merge của Android, không đè). */
     fun mergeKeep(old: String, new: String): String {
         val a = obj(old) ?: return new

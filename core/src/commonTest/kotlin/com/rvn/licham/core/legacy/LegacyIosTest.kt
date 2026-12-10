@@ -93,4 +93,24 @@ class LegacyIosTest {
         assertEquals("", d.name)
         assertEquals("""{"name":"Lan"}""", LegacyIos.userFromGetStorage("""{"user":"{\"name\":\"Lan\"}"}"""))
     }
+
+    @Test fun m10_nguoiThan() {
+        val gs = """{"family_members":"[{\"id\":\"a\",\"name\":\"Mẹ Hoa\",\"relationship\":\"Mẹ\",\"birthDate\":\"1962-02-05T00:00:00.000\",\"birthTime\":\"Giờ Tỵ (09-11h)\"},{\"id\":\"b\",\"relationship\":\"Em trai\",\"birthDate\":\"1995-08-20\",\"birthTime\":\"07:30\"},{\"id\":\"c\",\"name\":\"Không ngày\"}]"}"""
+        val f = LegacyIos.family(gs, null)
+        assertEquals(2, f.size)
+        assertEquals("v2-a", f[0].id)
+        assertEquals("me", f[0].relation)
+        assertEquals(1, f[0].gender)
+        assertEquals(1962, f[0].year)
+        assertEquals(5, f[0].hour)
+        assertEquals("ace", f[1].relation)
+        assertEquals(0, f[1].gender)
+        assertEquals("Anh chị em", f[1].name)
+        assertEquals(4, f[1].hour)
+        val u = LegacyIos.family(null, """{"familyMembers":[{"id":"x","relationship":"Bà nội","birthDate":"1940-01-10"}]}""")
+        assertEquals(1, u.size)
+        assertEquals(1939, u[0].year)
+        assertEquals(0, LegacyIos.birthHour("Giờ Tý (23-01h)"))
+        assertEquals(-1, LegacyIos.birthHour(""))
+    }
 }

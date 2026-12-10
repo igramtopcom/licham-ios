@@ -752,8 +752,8 @@ private struct DTResults: View {
             if all && !list.isEmpty {
                 siblingCard
                 filterCard(wishes: wishes, parents: pWho.count, canNoMiddle: canNoMiddle, active: lf.active || ui.noMid)
-                dtSub(lf.active ? "Có \(shownList.count) tên khớp bộ lọc, trong \(list.count) tên hợp mệnh của bé." : D.listLead(n: Int32(list.count), hasWishes: !wishes.isEmpty))
-                if let b = store.fullBt(all) { dtSub(D.btListLead(engine: engine, b: b, menhName: menh[0])).padding(.horizontal, 4) }.padding(.horizontal, 4)
+                dtSub(lf.active ? "Có \(shownList.count) tên khớp bộ lọc, trong \(list.count) tên hợp mệnh của bé." : D.listLead(n: Int32(list.count), hasWishes: !wishes.isEmpty)).padding(.horizontal, 4)
+                if let b = store.fullBt(all) { dtSub(D.btListLead(engine: engine, b: b, menhName: menh[0])).padding(.horizontal, 4) }
                 if shownList.isEmpty {
                     ZCard(gap: 8) {
                         dtTitle("Chưa có tên khớp bộ lọc")

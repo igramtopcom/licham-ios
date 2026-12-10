@@ -374,11 +374,21 @@ struct PickYearsCard: View {
 /// Thẻ "Chọn năm làm nhà / nhập trạch" (HouseYearsCard Android): ba năm âm tới, Kim Lâu, Hoang Ốc, Tam Tai; năm phạm thì cách mượn tuổi.
 struct PickHouseYearsCard: View {
     let b: PickPages.HouseBlock
+    /// Bản đầy đủ: tuổi mượn của từng năm (song song với b.years), người đứng lễ đang dùng, các bước theo người đó.
+    var chips: [[HouseLeaderUi.Chip]] = []
+    var leader: Int32 = 0
+    var leaderAuto = false
+    var chosenNote: String? = nil
+    var steps: [String]? = nil
+    var otherLabel: String? = nil
+    var onChoose: (Int32) -> Void = { _ in }
+    var onOther: () -> Void = {}
 
     var body: some View {
         SPaper {
             SKicker(text: b.heading)
-            ForEach(b.years, id: \.lunarYear) { y in
+            if let n = chosenNote { Text(n).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+            ForEach(Array(b.years.enumerated()), id: \.offset) { yi, y in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(y.title).font(LAType.bodyStrong).foregroundColor(LAColor.ink).frame(maxWidth: .infinity, alignment: .leading)
@@ -392,6 +402,12 @@ struct PickHouseYearsCard: View {
                     ForEach(Array(y.twoStep.enumerated()), id: \.offset) { i, t in
                         Text(t).font(i == 0 ? LAType.secondaryStrong : LAType.secondary).foregroundColor(LAColor.ink).padding(.top, i == 0 ? 6 : 0)
                     }
+                    if yi < chips.count, !chips[yi].isEmpty {
+                        FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
+                            ForEach(chips[yi], id: \.year) { c in LeaderChipView(text: c.label, on: c.year == leader, auto: leaderAuto && c.year == leader) { onChoose(c.year) } }
+                        }
+                        .padding(.top, 4)
+                    }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -400,12 +416,22 @@ struct PickHouseYearsCard: View {
             }
             if let t = b.stepsTitle {
                 Text(t).font(LAType.bodyStrong).foregroundColor(LAColor.ink).padding(.top, 12).accessibilityAddTraits(.isHeader)
-                ForEach(b.steps, id: \.self) { s in
+                ForEach(steps ?? b.steps, id: \.self) { s in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Circle().fill(LAColor.acc).frame(width: 6, height: 6).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
                         Text(s).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
                     }
                 }
+            }
+            if b.stepsTitle != nil, let o = otherLabel {
+                Button(action: onOther) {
+                    HStack(spacing: 3) {
+                        Text(o).font(LAType.secondaryStrong)
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundColor(LAColor.acc).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
             }
             Text(b.foot).font(LAType.label).foregroundColor(LAColor.ink3).padding(.top, 8).fixedSize(horizontal: false, vertical: true)
             Text(b.huong).font(LAType.label).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
@@ -425,5 +451,26 @@ struct PickHouseYearsCard: View {
             Text(y.label).font(LAType.labelStrong).foregroundColor(LAColor.ink2)
                 .padding(.horizontal, 10).padding(.vertical, 3).overlay(RoundedRectangle(cornerRadius: 12).stroke(LAColor.ink3, lineWidth: 1.5))
         }
+    }
+}
+
+/// Ô chọn một tuổi mượn: đang chọn thì nền xanh nhạt, có dấu tích.
+struct LeaderChipView: View {
+    let text: String
+    let on: Bool
+    var auto = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if on { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundColor(LAColor.acc) }
+                Text(HouseLeaderUi.shared.chipText(label: text, on: on, auto: auto)).font(LAType.secondaryStrong).foregroundColor(on ? LAColor.acc : LAColor.ink2)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(Capsule().fill(on ? LAColor.accContainer : Color.clear))
+            .overlay(Capsule().strokeBorder(on ? LAColor.accLine : LAColor.control, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

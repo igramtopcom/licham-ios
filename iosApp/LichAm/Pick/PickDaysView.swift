@@ -44,6 +44,13 @@ struct PickDaysView: View {
     @AppStorage("ageFromDongChi") private var dongChi = false
     @State private var years: PickPages.YearsBlock?
     @State private var houseYears: PickPages.HouseBlock?
+    /// Mượn tuổi đứng lễ khi làm nhà (bản đầy đủ): "năm gia chủ:người đứng lễ"; 0 chưa chọn (app gợi ý), -1 không mượn.
+    @AppStorage("pick.houseLeader") private var houseLeaderRaw = ""
+    @State private var effLeader: Int32 = 0
+    @State private var leaderNone = false
+    @State private var leaderCanAuto = false
+    @State private var yearChips: [[HouseLeaderUi.Chip]] = []
+    @State private var leaderSteps: [String] = []
     /// Kê giường: tuổi người nằm cùng (vợ, chồng); 0 là ngủ một mình.
     @AppStorage("pick.bedPartner") private var bedPartner = 0
     @State private var choreHow = false
@@ -74,10 +81,21 @@ struct PickDaysView: View {
                 if let h = houseJd {
                     PickHouseDayCard(purpose: purpose, jd: h, p: housePlan,
                                      pinned: plan.flatMap { planKey == key ? HouseDayUi.shared.pinned(p: $0, jd: h, avoid7: avoid7) : nil },
-                                     onDay: { open(h) }, onClear: { houseRaw = 0 })
+                                     onDay: { open(h) }, onClear: { houseRaw = 0 },
+                                     leaderNow: borrowOn ? effLeader : 0, leaderAuto: leaderAuto,
+                                     onChoose: borrowOn ? { chooseLeader($0) } : nil,
+                                     onOther: { asking = AgeAsk(who: "houseLeader", title: "Tuổi người đứng lễ", current: effLeader > 0 ? Int(effLeader) : nil) })
                         .id("house")
                 }
-                if let h = houseYears, !noAge, houseJd == nil { PickHouseYearsCard(b: h).id("houseyears") }
+                if let h = houseYears, !noAge, houseJd == nil {
+                    PickHouseYearsCard(b: h, chips: borrowOn ? yearChips : [], leader: borrowOn ? effLeader : 0, leaderAuto: leaderAuto,
+                                       chosenNote: borrowOn && effLeader > 0 && !leaderAuto ? HouseLeaderUi.shared.chosenNote(leader: effLeader) : nil,
+                                       steps: borrowOn && !leaderSteps.isEmpty ? leaderSteps : nil,
+                                       otherLabel: borrowOn ? HouseLeaderUi.shared.otherLabel(effective: effLeader) : nil,
+                                       onChoose: { chooseLeader($0) },
+                                       onOther: { asking = AgeAsk(who: "houseLeader", title: "Tuổi người đứng lễ", current: effLeader > 0 ? Int(effLeader) : nil) })
+                        .id("houseyears")
+                }
                 if yearsOn {
                     if let y = years {
                         PickYearsCard(b: y, engagement: purpose.code == "DINH_HON", dongChi: $dongChi,
@@ -136,6 +154,7 @@ struct PickDaysView: View {
         .task(id: "\(key)|\(avoid7)|\(yearsOn)") { await loadYears() }
         .task(id: "\(key)|\(avoid7)|\(weddingJdRaw)|\(parentsCsv)|\(familyOn)") { await loadSchedule() }
         .task(id: "\(key)|\(houseRaw)|\(houseOn)") { await loadHouse() }
+        .task(id: "\(purpose.code)|\(persons.map { "\($0.year)" })|\(houseLeaderRaw)|\(full)|\(noAge)|\(avoid7)|\(today)") { await loadLeader() }
         .onAppear {
             if range.isEmpty {
                 range = PickPages.shared.defaultSpan(purpose: purpose, full: full)
@@ -240,9 +259,66 @@ struct PickDaysView: View {
     }
     private var houseJd: Int32? { houseOn && houseRaw > Int(today) ? Int32(houseRaw) : nil }
 
+    private var borrowOn: Bool { !noAge && HouseLeaderUi.shared.borrowOn(purpose: purpose, full: full, owner: persons) }
+    private var houseLeader: Int {
+        let f = houseLeaderRaw.split(separator: ":")
+        guard f.count == 2, let o = persons.first?.year, Int32(f[0]) == o else { return 0 }
+        return Int(f[1]) ?? 0
+    }
+    private func setHouseLeader(_ v: Int) {
+        guard let o = persons.first?.year else { return }
+        houseLeaderRaw = "\(o):\(v)"
+    }
+    private var leaderAuto: Bool { houseLeader == 0 && effLeader > 0 }
+    /// Người chấm cho kế hoạch ngày: người đứng lễ (nếu có) rồi gia chủ.
+    private var planPersons: [Person] { HouseLeaderUi.shared.planPersons(owner: persons, effective: effLeader) }
+
+    private func loadLeader() async {
+        guard borrowOn else { effLeader = 0; leaderNone = false; leaderCanAuto = false; yearChips = []; leaderSteps = []; return }
+        let pu = purpose, ow = persons, t = today, l = Int32(houseLeader), a7 = avoid7, fu = full
+        let fem: KotlinBoolean? = profile.female.map { KotlinBoolean(bool: $0) }
+        let r = await Task.detached(priority: .userInitiated) { () -> (Int32, Bool, Bool, [[HouseLeaderUi.Chip]], [String]) in
+            let U = HouseLeaderUi.shared
+            let e = U.effective(purpose: pu, full: fu, owner: ow, leader: l, today: t, female: fem)
+            return (e, U.autoNone(purpose: pu, full: fu, owner: ow, leader: l, today: t, female: fem), U.canAuto(owner: ow, today: t, female: fem),
+                    U.yearChips(purpose: pu, owner: ow, today: t, female: fem, avoid7: a7), U.steps(purpose: pu, owner: ow, today: t, female: fem, avoid7: a7, effective: e))
+        }.value
+        effLeader = r.0; leaderNone = r.1; leaderCanAuto = r.2; yearChips = r.3; leaderSteps = r.4
+    }
+
+    /// Chọn từ ô tuổi mượn: bấm lại người đã chọn thì về người app gợi ý; người app gợi ý bấm vào thì thành người nhà chọn.
+    private func chooseLeader(_ y: Int32) {
+        if Int(y) == houseLeader && !leaderAuto { setHouseLeader(0) } else { setHouseLeader(Int(y)) }
+    }
+
+    @ViewBuilder private var leaderStrip: some View {
+        let U = HouseLeaderUi.shared
+        if effLeader > 0 {
+            HStack(spacing: 10) {
+                Image(systemName: "person.2").font(.system(size: 18)).foregroundColor(LAColor.acc).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(U.stripTitle(auto: leaderAuto)).font(LAType.label).foregroundColor(LAColor.ink3)
+                    Text("\(CanChiCalculator.shared.year(lunarYear: effLeader).label) · \(String(effLeader))").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                }
+                Spacer(minLength: 8)
+                Button("Đổi") { asking = AgeAsk(who: "houseLeader", title: "Tuổi người đứng lễ", current: Int(effLeader)) }
+                    .font(LAType.secondaryStrong).foregroundColor(LAColor.acc).frame(minWidth: 44, minHeight: 44)
+                Button("Không mượn") { setHouseLeader(-1) }.font(LAType.label).foregroundColor(LAColor.ink3).frame(minHeight: 44)
+            }
+            if leaderAuto {
+                Text(U.autoNote(owner: persons, today: today, female: profile.female.map { KotlinBoolean(bool: $0) }, effective: effLeader))
+                    .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+        } else if houseLeader == -1 {
+            if leaderCanAuto { smallLink("Chấm theo tuổi mượn gợi ý") { setHouseLeader(0) } }
+        } else if leaderNone {
+            Text(U.NONE_NOTE).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func loadHouse() async {
         guard let h = houseJd else { housePlan = nil; return }
-        let pu = purpose, ps = persons
+        let pu = purpose, ps = planPersons
         let fem: KotlinBoolean? = profile.female.map { KotlinBoolean(bool: $0) }
         housePlan = nil
         housePlan = await Task.detached(priority: .userInitiated) { HouseDayUi.shared.plan(purpose: pu, jd: h, persons: ps, female: fem) }.value
@@ -258,11 +334,11 @@ struct PickDaysView: View {
     }
 
     private var key: String {
-        "\(dongChi)|\(bedPartner)|\(deceased)|\(ritualLeader)|\(purpose.code)|\(persons.map { "\($0.role)\($0.year)" }.joined(separator: ","))|\(profile.female.map { $0 ? "f" : "m" } ?? "-")|\(today)"
+        "\(dongChi)|\(bedPartner)|\(deceased)|\(ritualLeader)|\(effLeader)|\(purpose.code)|\(persons.map { "\($0.role)\($0.year)" }.joined(separator: ","))|\(profile.female.map { $0 ? "f" : "m" } ?? "-")|\(today)"
     }
 
     private func load() async {
-        let k = key, ps = persons, t = today, pu = purpose, dc = dongChi
+        let k = key, ps = planPersons, t = today, pu = purpose, dc = dongChi
         let fem: KotlinBoolean? = profile.female.map { KotlinBoolean(bool: $0) }
         let p = await Task.detached(priority: .userInitiated) {
             PickPages.shared.planDc(purpose: pu, persons: ps, today: t, female: fem, dongChi: dc)
@@ -331,6 +407,7 @@ struct PickDaysView: View {
                         .font(LAType.label).foregroundColor(LAColor.ink3)
                         .frame(minHeight: 44)
                 }
+                if borrowOn { leaderStrip }
                 if purpose.code == "KE_GIUONG" {
                     if bedPartner > 0 {
                         HStack(spacing: 10) {
@@ -411,6 +488,7 @@ struct PickDaysView: View {
         case "partner": bedPartner = y
         case "deceased": deceased = y
         case "leader": ritualLeader = y
+        case "houseLeader": setHouseLeader(y); return
         case "bride": profile.bride = y
         case "parent0", "parent1", "parent2", "parent3":
             parentsCsv = FamilyUi.shared.setParent(csv: parentsCsv, i: Int32(Int(String(a.who.last!))!), year: Int32(y))

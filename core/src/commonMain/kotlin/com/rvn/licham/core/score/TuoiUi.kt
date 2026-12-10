@@ -254,6 +254,30 @@ object TuoiUi {
         append("Xem tuổi chỉ để tham khảo. Gửi từ app Lịch Âm.")
     }
 
+    /** Phiếu kết quả dạng ảnh (TuoiShareImage Android): [facts], [years] mỗi mục là [tiêu đề, lời]. Chỉ in tuổi, không tên. */
+    class ShareCard(val head: String, val title: String, val people: List<String>, val grade: String, val lead: String,
+                    val facts: List<List<String>>, val years: List<List<String>>, val closing: String)
+
+    const val SHARE_FOOT = "Xem tuổi chỉ để tham khảo; cách cư xử với nhau mỗi ngày mới là điều quan trọng."
+
+    fun shareCard(r: TuoiHop.PairResult, business: Boolean, years: List<WeddingYears.Year>): ShareCard {
+        val talk = of(r, business)
+        fun person(p: TuoiHop.Person, first: Boolean): String {
+            val role = if (business) who(r, true, first).replaceFirstChar { it.uppercase() } + " (" + (if (p.male) "nam" else "nữ") + ")"
+            else if (p.male) "Nam" else "Nữ"
+            return "$role: ${p.canChi.label} ${p.year}, ${p.napAm.name}, cung ${p.cung.name}"
+        }
+        return ShareCard(
+            head = if (business) "XEM TUỔI LÀM ĂN" else "XEM TUỔI CẶP ĐÔI",
+            title = "${r.a.canChi.label} ${r.a.year} và ${r.b.canChi.label} ${r.b.year}",
+            people = listOf(person(r.a, true), person(r.b, false)),
+            grade = r.grade.label, lead = talk.lead,
+            facts = r.criteria.mapIndexed { i, c -> listOf("${shortName(c.name)}: ${levelWord(c.level)}", fact(r, i, business) + ".") },
+            years = if (business) emptyList() else years.map { y -> listOf("${WeddingYears.title(y)}: ${WeddingYears.label(y)}", WeddingYears.brief(y, forShare = true)) },
+            closing = talk.closing,
+        )
+    }
+
     // ---------------------------------------------------------------- Xem tuổi hợp: bố cục màn (XemTuoiPage Android)
 
     /** Cặp đang xem: cặp đôi (nam [h], nữ [w]) hoặc làm ăn ([a], [b] kèm nam nữ); năm 0 là chưa chọn. */

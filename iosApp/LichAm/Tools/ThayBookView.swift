@@ -155,10 +155,7 @@ private struct ThayBookCard: View {
             ThayRichText(text: open || short == nil ? e.a : short!)
             HStack(spacing: 4) {
                 if short != nil { action(open ? "Thu gọn" : "Xem hết") { open.toggle() } }
-                ShareLink(item: (e.q.isEmpty ? "" : "Hỏi: \(e.q)\n\n") + "Thầy Lão Đại: " + e.a.replacingOccurrences(of: "**", with: "") + "\n\nLịch Âm") {
-                    Text("Gửi").font(LAType.label).foregroundColor(LAColor.ink2).padding(.horizontal, 10).frame(minHeight: 40)
-                }
-                .buttonStyle(.plain)
+                ThayBookShareButton(e: e, date: date)
                 action("Xóa", onDelete)
             }
         }
@@ -167,11 +164,15 @@ private struct ThayBookCard: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LAColor.paper))
     }
 
-    private var meta: String {
+    private var date: String {
         let d = Date(timeIntervalSince1970: TimeInterval(e.at) / 1000)
         let c = Calendar(identifier: .gregorian).dateComponents(in: TimeZone.current, from: d)
+        return "\(c.day ?? 1)/\(c.month ?? 1)/\(String(c.year ?? 2026))"
+    }
+
+    private var meta: String {
         let topic = ThayBookText.shared.topic(code: e.t)
-        return ["\(c.day ?? 1)/\(c.month ?? 1)/\(String(c.year ?? 2026))", topic == .khac ? nil : topic.label, e.p].compactMap { $0 }.joined(separator: " · ")
+        return [date, topic == .khac ? nil : topic.label, e.p].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func action(_ t: String, _ f: @escaping () -> Void) -> some View {
@@ -190,5 +191,51 @@ private struct ThayBookCard: View {
         }
         if out.count > 420 { out = String(out.prefix(320)) }
         return out.count >= t.count ? nil : out.trimmingCharacters(in: .whitespaces) + " …"
+    }
+}
+
+// MARK: - Thẻ ảnh một lời Thầy (renderCard Android)
+
+/// Thẻ dọc 9:16 cùng nền sơn mài với thẻ Bản đồ sao: câu hỏi, lời Thầy (căn trái, gạch đầu dòng), ngày trả lời.
+struct ThayBookShareCard: View {
+    let q: String
+    let answer: String
+    let date: String
+    var body: some View {
+        ShareCardFrame(eyebrow: "Lời Thầy Lão Đại", footer: "Lịch Âm · Thầy Lão Đại") {
+            if !q.isEmpty {
+                Text("“\(q)”").font(ShareInk.font(15.3, .bold)).foregroundColor(ShareInk.cream).lineSpacing(3)
+                    .lineLimit(4).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+            }
+            ShareDivider()
+            Text(ThayBookText.shared.cardAnswer(a: answer, max: 700)).font(ShareInk.font(12.7)).foregroundColor(ShareInk.cream).lineSpacing(3.5)
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).minimumScaleFactor(0.6)
+            Text("Thầy trả lời ngày \(date) · để tham khảo").font(ShareInk.font(10, .medium)).foregroundColor(ShareInk.gold).padding(.top, 14)
+        }
+    }
+}
+
+/// Nút "Gửi ảnh" trong Sổ: dựng ảnh khi bấm, gửi kèm chữ ngắn.
+struct ThayBookShareButton: View {
+    let e: ThayBookEntry
+    let date: String
+    @State private var item: SlipShare?
+    var body: some View {
+        Button {
+            if let img = ShareRender.image(ThayBookShareCard(q: e.q.trimmingCharacters(in: .whitespacesAndNewlines), answer: e.a, date: date)) {
+                item = SlipShare(image: img, text: "Lời Thầy Lão Đại, app Lịch Âm", title: "Lời Thầy")
+            }
+        } label: {
+            Text("Gửi ảnh").font(LAType.label).foregroundColor(LAColor.ink2).padding(.horizontal, 10).frame(minHeight: 40)
+        }
+        .buttonStyle(.plain)
+        .sheet(item: $item) { it in SlipShareSheet(share: it) }
+        // CI: qa_share_card "thay" mở thẻ của lời đầu sổ.
+        .fullScreenCover(isPresented: .constant(UserDefaults.standard.string(forKey: "qa_share_card") == "thay" && ThayBookStore.shared.entries.first?.id == e.id)) {
+            GeometryReader { g in
+                ThayBookShareCard(q: e.q, answer: e.a, date: date).scaleEffect(min(g.size.width / 360, g.size.height / 640)).frame(width: g.size.width, height: g.size.height)
+            }
+            .background(Color.black.ignoresSafeArea())
+        }
     }
 }
