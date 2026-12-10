@@ -46,6 +46,8 @@ jobs:
           ls androidApp/src/main/res/font
           # Các gói lõi riêng (tử vi, lá số, bản đồ sao…): chỉ có bản mã hóa trong repo.
           "$OPENSSL" enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 200000 -pass env:FONT_KEY -in assets/core-private.tar.enc | tar xf - -C core/src/commonMain/kotlin/com/rvn/licham/core
+          # Tài nguyên riêng (bộ tên, lời lá số, bản đồ sao, tarot).
+          "$OPENSSL" enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 200000 -pass env:FONT_KEY -in assets/assets-private.tar.enc | tar xf - -C androidApp/src/main/assets
 
       - name: Test lõi trên trình giả lập iOS
         run: bash gradlew :core:iosSimulatorArm64Test --console=plain

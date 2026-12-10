@@ -29,6 +29,9 @@ targets:
       # Văn khấn (thẻ cúng lễ ở Trang chủ): cùng tệp với Android.
       - path: ../androidApp/src/main/assets/vankhan.json
         buildPhase: resources
+      # Bộ tên Đặt tên cho con (bản mã hóa trên repo CI, giải mã lúc build).
+      - path: ../androidApp/src/main/assets/datten.json
+        buildPhase: resources
     dependencies:
       - framework: ../core/build/XCFrameworks/release/LichAmCore.xcframework
         embed: false

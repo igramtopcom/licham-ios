@@ -83,6 +83,7 @@ struct UtilitiesView: View {
                 else if code == "tuvinam" { TuViNamView() }
                 else if code == "cunghd" { ZodiacView() }
                 else if code == "thanso" { ThanSoView() }
+                else if code == "datten" { DatTenView() }
                 else if code == "laban:house" { CompassView(start: "measure", returnsHouse: true) }
                 else if code.hasPrefix("laban:") { CompassView(start: String(code.dropFirst(6))) }
                 else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
@@ -128,6 +129,7 @@ struct UtilitiesView: View {
         if UserDefaults.standard.string(forKey: "qa_tvn") == "1" { return ["tuvinam"] }
         if UserDefaults.standard.string(forKey: "qa_zd") == "1" { return ["cunghd"] }
         if UserDefaults.standard.string(forKey: "qa_ts") == "1" { return ["thanso"] }
+        if UserDefaults.standard.string(forKey: "qa_dt") == "1" { return ["datten"] }
         if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
             return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
         }
@@ -547,7 +549,7 @@ struct UtilitiesView: View {
         ]
         c.giaDinh = [
             cell("xemtuoi", .giaDinh, .flat("TuoiHop"), "Xem tuổi hợp", .route("xemtuoi")),
-            soon("datten", .giaDinh, .flat("DatTen"), "Đặt tên\ncho con"),
+            cell("datten", .giaDinh, .flat("DatTen"), "Đặt tên\ncho con", .route("datten")),
         ]
         c.chiem = [
             soon("bandosao", .chiem, .flat("BanDoSao"), "Bản đồ\nsao"),
@@ -750,7 +752,7 @@ enum HubSearch {
         Tool(key: "xemtuoi", title: "Xem tuổi hợp", place: "Gia đình · cặp đôi, làm ăn", icon: .flat("TuoiHop"), tone: .giaDinh,
              keywords: ["xem tuổi", "tuổi hợp nhau", "hợp tuổi", "tuổi vợ chồng", "người yêu", "cặp đôi", "làm ăn", "hợp tác"], route: "xemtuoi"),
         Tool(key: "datten", title: "Đặt tên cho con", place: "Gia đình · gợi ý tên hợp mệnh", icon: .flat("DatTen"), tone: .giaDinh,
-             keywords: ["đặt tên", "tên con", "tên cho bé", "kỵ húy", "phạm húy", "tên hay", "xem tên"], route: nil),
+             keywords: ["đặt tên", "tên con", "tên cho bé", "kỵ húy", "phạm húy", "tên hay", "xem tên"], route: "datten"),
         Tool(key: "xongdat", title: "Chọn tuổi xông đất", place: "Thờ cúng · Tết, mùng 1", icon: .flat("XongDat"), tone: .thoCung,
              keywords: ["xông đất", "xông nhà", "đạp đất", "mở hàng tết", "tuổi xông đất", "tết"], route: "xongdat"),
         Tool(key: "sotet", title: "Sổ Tết", place: "Thờ cúng · việc Tết theo phong tục", icon: .flat("SoTet"), tone: .thoCung,

@@ -206,6 +206,15 @@ xshot ts-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -q
 xshot ts-core light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus -qa_ts_at core
 xshot ts-chart dark large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus -qa_ts_at chart
 xshot ts-pin light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus -qa_ts_at pin
+xshot dt-home light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_saved 1
+xshot dt-find light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen find
+xshot dt-results light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen results
+xshot dt-results-full dark large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen results -qa_plus plus
+xshot dt-check light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen check -qa_dt_check "Nguyễn Minh Châu"
+xshot dt-check-full light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen check -qa_dt_check "Trần Gia Bảo" -qa_plus plus
+xshot dt-avoid light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen avoid
+xshot dt-compare light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_saved 1 -qa_dt_screen compare -qa_plus plus
+xshot dt-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen results
 xshot laban-measure light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_compass_tab measure
 xshot laban-match light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_birth 1990 -qa_gender m
 xshot laban-eight light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 100 -qa_birth 1990 -qa_gender m -qa_compass_at eight

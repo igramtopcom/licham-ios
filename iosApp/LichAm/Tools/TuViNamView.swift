@@ -21,7 +21,7 @@ private struct YWho: Identifiable, Equatable {
     var nm: String {
         if id == "me" { return "bạn" }
         if id.hasPrefix("y:") { return "tuổi \(TuViUi.shared.canChiYear(y: Int32(year))) \(year)" }
-        return chip.components(separatedBy: " · ").first ?: chip
+        return chip.components(separatedBy: " · ").first ?? chip
     }
 }
 
@@ -333,7 +333,7 @@ struct TuViNamView: View {
             Text(YearlyText.shared.sao(r: r)).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Có cần cúng sao không?").font(LAType.label).foregroundColor(LAColor.ink2).accessibilityAddTraits(.isHeader)
-                Text(cs.short).font(LAType.bodyStrong).foregroundColor(cs == YearlyText.CungSao.nen ? LAColor.lunar : cs == YearlyText.CungSao.khong ? goodC : LAColor.ink)
+                Text(cs.short_).font(LAType.bodyStrong).foregroundColor(cs == YearlyText.CungSao.nen ? LAColor.lunar : cs == YearlyText.CungSao.khong ? goodC : LAColor.ink)
                 Text(YearlyText.shared.cungSaoLine(r: r)).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading).background(RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2)).padding(.top, 4)
