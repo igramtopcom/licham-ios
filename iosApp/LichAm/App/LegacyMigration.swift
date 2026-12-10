@@ -1,0 +1,54 @@
+import Foundation
+import UserNotifications
+import LichAmCore
+
+/// Chuyển dữ liệu app Flutter 2.x (cùng bundle id com.rvn.licham) sang bản native, đúng một lần sau khi cập nhật
+/// (như Android LegacyMigrator; luật đổi ở lõi LegacyIos, có test).
+/// - Sự kiện của bạn: hộp Hive `Documents/events_box_v1.hive` (bản 2.x chỉ lưu trên máy).
+/// - Hồ sơ: `flutter.user` trong UserDefaults (shared_preferences) hoặc `user` trong `Documents/GetStorage.gs`: năm sinh, giới tính, tên,
+///   chỉ điền chỗ bản mới còn trống.
+/// - Hủy nhắc cũ của flutter_local_notifications (mã số thuần), bản mới tự hẹn lại.
+/// KHÔNG xóa tệp nào của bản cũ.
+enum LegacyMigration {
+    static func run() {
+        let d = UserDefaults.standard
+        if d.bool(forKey: "migration.v2") || d.string(forKey: "qa_date") != nil { return }
+        // Đánh dấu trước: lỗi cũng không vấp lại mỗi lần mở.
+        d.set(true, forKey: "migration.v2")
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        var report: [String] = []
+
+        if let url = docs?.appendingPathComponent("events_box_v1.hive"), let data = try? Data(contentsOf: url), !data.isEmpty {
+            let bytes = KotlinByteArray(size: Int32(data.count))
+            for (i, b) in data.enumerated() { bytes.set(index: Int32(i), value: Int8(bitPattern: b)) }
+            let r = LegacyIos.shared.events(hive: bytes, categoriesJson: d.string(forKey: "flutter.event_categories_v2")) { ms in
+                let c = Calendar.current.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(ms.int64Value) / 1000))
+                return KotlinInt(value: Int32((c.year ?? 2000) * 10000 + (c.month ?? 1) * 100 + (c.day ?? 1)))
+            }
+            let added = EventStore.shared.addMissing(r.events)
+            report.append("\(added) sự kiện (trùng \(r.duplicates), đổi kiểu lặp \(r.lossy), bỏ qua \(r.skipped))")
+        }
+
+        var user = d.string(forKey: "flutter.user")
+        if user == nil, let docs {
+            for name in ["GetStorage.gs", "GetStorage.bak"] {
+                if let raw = try? String(contentsOf: docs.appendingPathComponent(name), encoding: .utf8),
+                   let u = LegacyIos.shared.userFromGetStorage(raw: raw) { user = u; break }
+            }
+        }
+        if let p = LegacyIos.shared.profile(userJson: user, skippedForm: d.bool(forKey: "flutter.user_skipped_form")) {
+            let store = ProfileStore.shared
+            if store.birthYear == nil, p.birthYear > 0 { store.birthYear = Int(p.birthYear); report.append("năm sinh") }
+            if store.female == nil, p.female >= 0 { store.female = p.female == 1 }
+            if store.name.trimmingCharacters(in: .whitespaces).isEmpty, !p.name.isEmpty { store.name = p.name; report.append("tên") }
+        }
+
+        // flutter_local_notifications trên iOS đặt mã nhắc là số; nhắc của bản mới có tiền tố (ev:, gq:, tet:…).
+        let c = UNUserNotificationCenter.current()
+        c.getPendingNotificationRequests { reqs in
+            let old = reqs.map(\.identifier).filter { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+            if !old.isEmpty { c.removePendingNotificationRequests(withIdentifiers: old) }
+        }
+        d.set(report.isEmpty ? "không có gì" : report.joined(separator: ", "), forKey: "migration.v2report")
+    }
+}

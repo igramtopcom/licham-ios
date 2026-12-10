@@ -78,6 +78,8 @@ shot home-tet light large 2027-02-06 9
 shot home-bottom light large 2026-12-09 10 nenky
 shot home-tet-dark dark large 2027-02-06 9
 shot home-bottom-large light extra-extra-extra-large 2026-12-09 10 nenky
+shot home-ask light large 2026-12-09 10 ask
+shot home-ask-large light extra-extra-extra-large 2026-12-09 10 ask
 shot home-month light large 2026-12-09 10 "" open
 shot home-month-dark dark large 2027-02-06 9 "" open
 shot home-month-large light extra-extra-extra-large 2026-12-09 10 "" open
@@ -215,6 +217,61 @@ xshot dt-check-full light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed
 xshot dt-avoid light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen avoid
 xshot dt-compare light large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_saved 1 -qa_dt_screen compare -qa_plus plus
 xshot dt-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_dt 1 -qa_datten seed -qa_dt_screen results
+xshot ls-empty light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso empty
+xshot ls-list light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed
+xshot ls-new light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen new
+xshot ls-free light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_intro 1 -qa_ls_screen chart:seed
+xshot ls-full light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_read 1 -qa_plus plus -qa_ls_screen chart:seed
+xshot ls-grid light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen chart:seed:grid
+xshot ls-grid-dark dark large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_year 1 -qa_ls_screen chart:seed:grid
+xshot ls-story light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen 'chart:seed>story:seed:0'
+xshot ls-locked light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen 'chart:seed>story:seed:2'
+xshot ls-story-full light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_plus plus -qa_ls_screen 'chart:seed>story:seed:5'
+xshot ls-palace light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen 'chart:seed>palace:seed:-1'
+xshot ls-palace-full light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_plus plus -qa_ls_screen 'chart:seed>palace:seed:4'
+xshot ls-nohour light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen chart:seed2
+xshot ls-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen chart:seed
+xshot tr-home light large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1
+xshot tr-daily light large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1 -qa_tarot_daily open
+xshot tr-daily-dark dark large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1 -qa_tarot_daily open
+xshot tr-card light large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1 -qa_tarot_card m00
+xshot tr-setup light large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1 -qa_tarot_open setup:untangle
+xshot tr-pick light large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1 -qa_tarot_open pick:untangle
+xshot tr-reveal light large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1 -qa_tarot_open reveal:1765300000000
+xshot tr-result light large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1 -qa_tarot_open result:1765300000000
+xshot tr-lean light large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1 -qa_tarot_open result:1762300000000
+xshot tr-journal light large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1 -qa_tarot_daily open -qa_tarot_journal daily
+xshot tr-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_tarot 1 -qa_tarot_seed 1 -qa_tarot_daily open
+xshot ns-empty light large 2026-12-09 10 -qa_tab 2 -qa_natal empty
+xshot ns-cover light large 2026-12-09 10 -qa_tab 2 -qa_natal seed
+xshot ns-cover-dark dark large 2026-12-09 10 -qa_tab 2 -qa_natal seed
+xshot ns-keys light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_scroll themes
+xshot ns-year light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_scroll year
+xshot ns-invite light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_scroll invite
+xshot ns-full-theme light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_scroll themes
+xshot ns-full-year light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_scroll year
+xshot ns-balance light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_scroll balance
+xshot ns-table light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_open table -qa_natal_scroll deep
+xshot ns-time light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_open time -qa_natal_scroll deep
+xshot ns-chi light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_sel lan
+xshot ns-unknown light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_sel minh
+xshot ns-detail light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_detail b:moon
+xshot ns-form light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_form edit
+xshot ns-terms light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_terms 1
+xshot ns-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_natal seed
+xshot th-empty light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo empty
+xshot th-chat light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo chat
+xshot th-dark dark large 2026-12-09 10 -qa_tab 2 -qa_thay_demo thinking
+xshot th-error light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo error
+xshot th-off light large 2026-12-09 10 -qa_tab 2 -qa_thay_demo off
+xshot th-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_thay_demo chat
+xshot wg-light light large 2026-12-09 10 -qa_tab 2 -qa_widget 1
+xshot wg-dark dark large 2027-02-06 9 -qa_tab 2 -qa_widget 1
+xshot wg-ram light large 2026-12-24 15 -qa_tab 2 -qa_widget 1
+xshot wl-1 light large 2026-12-09 10 -qa_welcome 1
+xshot wl-2 dark large 2026-12-09 10 -qa_welcome 1 -qa_welcome_step 1
+xshot wl-3 light large 2026-12-09 10 -qa_welcome 1 -qa_welcome_step 2
+xshot wl-large light extra-extra-extra-large 2026-12-09 10 -qa_welcome 1
 xshot laban-measure light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_compass_tab measure
 xshot laban-match light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_birth 1990 -qa_gender m
 xshot laban-eight light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 100 -qa_birth 1990 -qa_gender m -qa_compass_at eight

@@ -12,6 +12,9 @@ struct HomeView: View {
     @State private var monthM: Int32 = LunarCalendar.shared.jdToDate(jd: AppZone.todayJd()).month
     /// Chi tiết ngày đang mở (đẩy lên trên Trang chủ). Bản thử mở sẵn qua `-qa_detail open`.
     @State private var showDetail = UserDefaults.standard.string(forKey: "qa_detail") == "open"
+    /// Hỏi Thầy từ thẻ Trang chủ: câu hỏi gửi ngay khi mở màn Thầy.
+    @State private var thayQ = ""
+    @State private var showThay = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dts
 
@@ -52,6 +55,7 @@ struct HomeView: View {
                 if let x = HomeExtras.shared.xuatHanhOf(jd: jd, todayJd: todayJd, hour: AppZone.hour()) { XuatHanhCardView(x: x).id("xuat") }
                 HoursCard(sheet: s)
                 NenKyCard(sheet: s).id("nenky")
+                HomeAskCard(sheet: s) { q in thayQ = q; showThay = true }.id("ask")
                 UpcomingCardView(rows: HomeCache.upcoming(todayJd), fromToday: !s.isToday).id("upcoming")
                 if !s.tetMode {
                     ChartCardView(chart: HomeCache.chart(todayJd)) { d in
@@ -81,6 +85,7 @@ struct HomeView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $showDetail) { DayDetailView(jd: jd, todayJd: todayJd) }
+        .navigationDestination(isPresented: $showThay) { ThayView(initial: thayQ) }
         }
         .environment(\.tone, tone)
         .tint(tone.acc)

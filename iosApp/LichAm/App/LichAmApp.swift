@@ -11,10 +11,31 @@ struct LichAmApp: App {
             PrayerText.shared.install(json: json)
             VanKhanCatalog.shared.install(json: json)
         }
+        // Dữ liệu bản Flutter 2.x (sự kiện, hồ sơ): chuyển một lần trước khi dựng giao diện.
+        LegacyMigration.run()
     }
 
     var body: some Scene {
-        WindowGroup { MainTabView() }
+        WindowGroup { RootView() }
+    }
+}
+
+/// Màn chào lần đầu mở app rồi vào bốn tab. CI chụp màn (luôn có qa_date) không qua màn chào, trừ khi qa_welcome = 1.
+struct RootView: View {
+    @AppStorage("app.welcomeDone") private var welcomeDone = false
+    @AppStorage("settings.theme") private var theme = "system"
+    private let qa = UserDefaults.standard.string(forKey: "qa_date") != nil
+    private let qaWelcome = UserDefaults.standard.string(forKey: "qa_welcome") == "1"
+    @State private var skipped = false
+
+    var body: some View {
+        if (!welcomeDone && !qa || qaWelcome) && !skipped {
+            WelcomeView { skipped = true; if !qa { welcomeDone = true } }
+                .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
+                .transition(.opacity)
+        } else {
+            MainTabView()
+        }
     }
 }
 

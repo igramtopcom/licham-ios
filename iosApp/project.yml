@@ -23,6 +23,8 @@ targets:
     platform: iOS
     sources:
       - path: LichAm
+      # View widget dùng chung để xem trước trong app.
+      - path: LichAmWidget/WidgetViews.swift
       # Font dùng chung một bản với Android (SVN-Gilroy, Playfair, LichAm Display).
       - path: ../androidApp/src/main/res/font
         buildPhase: resources
@@ -32,9 +34,25 @@ targets:
       # Bộ tên Đặt tên cho con (bản mã hóa trên repo CI, giải mã lúc build).
       - path: ../androidApp/src/main/assets/datten.json
         buildPhase: resources
+      # Lời luận Lá số tử vi (bản mã hóa trên repo CI).
+      - path: ../androidApp/src/main/assets/laso_text.json
+        buildPhase: resources
+      # Tarot: lời và 78 tranh 1909 (thư mục giữ nguyên tarot/, tarot/img/).
+      - path: ../androidApp/src/main/assets/tarot
+        type: folder
+        buildPhase: resources
+      # Ảnh Thầy Lão Đại: cùng tệp với Android.
+      - path: ../androidApp/src/main/res/drawable-nodpi/laodai_avatar.webp
+        buildPhase: resources
+      # Bản đồ sao: kho lời (natal/*.json, bản mã hóa trên repo CI).
+      - path: ../androidApp/src/main/assets/natal
+        type: folder
+        buildPhase: resources
     dependencies:
       - framework: ../core/build/XCFrameworks/release/LichAmCore.xcframework
         embed: false
+      # Widget màn hình chính và màn khóa (nhúng vào app).
+      - target: LichAmWidget
     info:
       path: LichAm/Info.plist
       properties:
@@ -60,3 +78,37 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rvn.licham
         PRODUCT_NAME: LichAm
+  # Widget Tờ lịch hôm nay (WidgetKit): tính bằng lõi LichAmCore ngay trong widget, không cần App Group.
+  LichAmWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: LichAmWidget
+      - path: LichAm/Theme
+      - path: LichAm/App/AppZone.swift
+      - path: ../androidApp/src/main/res/font
+        buildPhase: resources
+    dependencies:
+      - framework: ../core/build/XCFrameworks/release/LichAmCore.xcframework
+        embed: false
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: LichAmWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Lịch Âm
+        CFBundleDevelopmentRegion: vi
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts:
+          - gilroy_regular.ttf
+          - gilroy_medium.ttf
+          - gilroy_bold.ttf
+          - licham_display_extrabold.ttf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rvn.licham.widget
+        PRODUCT_NAME: LichAmWidget
+        SKIP_INSTALL: YES

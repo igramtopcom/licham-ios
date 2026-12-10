@@ -84,6 +84,12 @@ struct UtilitiesView: View {
                 else if code == "cunghd" { ZodiacView() }
                 else if code == "thanso" { ThanSoView() }
                 else if code == "datten" { DatTenView() }
+                else if code == "laso" { LaSoView() }
+                else if code == "tarot" { TarotView() }
+                else if code == "bandosao" { NatalView() }
+                else if code == "thay" { ThayView() }
+                else if code == "widget" { WidgetPreviewView() }
+                else if code.hasPrefix("thay:") { ThayView(initial: String(code.dropFirst(5))) }
                 else if code == "laban:house" { CompassView(start: "measure", returnsHouse: true) }
                 else if code.hasPrefix("laban:") { CompassView(start: String(code.dropFirst(6))) }
                 else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
@@ -130,6 +136,11 @@ struct UtilitiesView: View {
         if UserDefaults.standard.string(forKey: "qa_zd") == "1" { return ["cunghd"] }
         if UserDefaults.standard.string(forKey: "qa_ts") == "1" { return ["thanso"] }
         if UserDefaults.standard.string(forKey: "qa_dt") == "1" { return ["datten"] }
+        if UserDefaults.standard.string(forKey: "qa_ls") == "1" { return ["laso"] }
+        if UserDefaults.standard.string(forKey: "qa_tarot") == "1" { return ["tarot"] }
+        if UserDefaults.standard.string(forKey: "qa_natal") != nil { return ["bandosao"] }
+        if UserDefaults.standard.string(forKey: "qa_thay_demo") != nil { return ["thay"] }
+        if UserDefaults.standard.string(forKey: "qa_widget") == "1" { return ["widget"] }
         if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
             return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
         }
@@ -229,6 +240,9 @@ struct UtilitiesView: View {
                 Text("Không tìm thấy “\(query.trimmingCharacters(in: .whitespaces))”").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
                 Text("Thử từ khóa ngắn hơn. Nếu bạn cần chọn ngày cho một việc:").font(LAType.secondary).foregroundColor(LAColor.ink2)
                 chip("Xem đủ \(PurposeCatalog.shared.ALL.count) việc chọn ngày", strong: true) { openAllPurposes(proxy) }
+                Text("Chưa thấy điều bạn cần? Hỏi Thầy Lão Đại:").font(LAType.label).foregroundColor(LAColor.ink2)
+                let q = String(query.trimmingCharacters(in: .whitespaces).prefix(40))
+                chip("Hỏi Thầy: “\(q)”") { run(.route("thay:" + q), key: "thay") }
             }
         } else {
             box(spacing: 4) {
@@ -468,15 +482,20 @@ struct UtilitiesView: View {
     }
 
     private var askThay: some View {
+        Button { run(.route("thay"), key: "thay") } label: { askThayRow }.buttonStyle(.plain)
+    }
+
+    private var askThayRow: some View {
         box(spacing: 0) {
             HStack(spacing: 12) {
                 AppIcon(icon: .flat("HoiThay"), tone: .ngay, box: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Hỏi Thầy Lão Đại").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
-                    Text("Sắp có trên iPhone: hỏi Thầy chuyện ngày giờ, tuổi tác, phong tục.").font(LAType.label).foregroundColor(LAColor.ink2)
+                    Text("Hỏi Thầy chuyện ngày giờ, tuổi tác, phong tục.").font(LAType.label).foregroundColor(LAColor.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(LAColor.ink3)
             }
             .frame(minHeight: 56)
             .accessibilityElement(children: .combine)
@@ -534,7 +553,7 @@ struct UtilitiesView: View {
         let tyYear = HubSearch.tuViYear(today)
         c.dong = [
             cell("tuvi", .dong, .flat("BanTin"), "Tử vi\nhôm nay", .route("tuvi")),
-            soon("laso", .dong, .flat("LaSo"), "Lá số\ntử vi"),
+            cell("laso", .dong, .flat("LaSo"), "Lá số\ntử vi", .route("laso")),
             cell("gieoque", .dong, .flat("GieoQue"), "Gieo quẻ", .route("gieoque")),
             cell("tuvinam", .dong, .flat("TuViNam"), "Tử vi\nnăm \(tyYear)", .route("tuvinam")),
         ]
@@ -552,10 +571,10 @@ struct UtilitiesView: View {
             cell("datten", .giaDinh, .flat("DatTen"), "Đặt tên\ncho con", .route("datten")),
         ]
         c.chiem = [
-            soon("bandosao", .chiem, .flat("BanDoSao"), "Bản đồ\nsao"),
+            cell("bandosao", .chiem, .flat("BanDoSao"), "Bản đồ\nsao", .route("bandosao")),
             cell("cunghd", .chiem, .flat("HoangDao"), "12 cung\nhoàng đạo", .route("cunghd")),
             cell("thanso", .chiem, .flat("ThanSo"), "Thần số học", .route("thanso")),
-            soon("tarot", .chiem, .flat("Tarot"), "Tarot"),
+            cell("tarot", .chiem, .flat("Tarot"), "Tarot", .route("tarot")),
         ]
         return c
     }
@@ -760,22 +779,22 @@ enum HubSearch {
         Tool(key: "gieoque", title: "Gieo quẻ", place: "Tử vi · rút quẻ, gieo đồng xu Kinh Dịch", icon: .flat("GieoQue"), tone: .dong,
              keywords: ["gieo quẻ", "quẻ", "xin quẻ", "rút quẻ", "xin xăm", "kinh dịch", "đồng xu"], route: "gieoque"),
         Tool(key: "laso", title: "Lá số tử vi", place: "Tử vi · lập lá số, 12 cung, đại vận", icon: .flat("LaSo"), tone: .dong,
-             keywords: ["lá số", "tử vi trọn đời", "an sao", "đại vận", "cung mệnh"], route: nil),
+             keywords: ["lá số", "tử vi trọn đời", "an sao", "đại vận", "cung mệnh"], route: "laso"),
         Tool(key: "tuvinam", title: "Tử vi năm", place: "Tử vi · sao chiếu mệnh, hạn năm, Tam tai, Thái Tuế", icon: .flat("TuViNam"), tone: .dong,
              keywords: ["tử vi năm", "sao chiếu mệnh", "sao hạn", "hạn năm", "vận hạn", "tam tai", "thái tuế", "kim lâu", "hoang ốc", "tuổi làm nhà"], route: "tuvinam"),
         Tool(key: "tuvi", title: "Tử vi hôm nay", place: "Tử vi · luận ngày theo tuổi", icon: .flat("BanTin"), tone: .dong,
              keywords: ["tử vi hôm nay", "tử vi hằng ngày", "tử vi ngày", "tử vi theo tuổi", "con giáp", "màu hợp", "quý nhân"], route: "tuvi"),
         Tool(key: "bandosao", title: "Bản đồ sao", place: "Chiêm tinh · bầu trời lúc bạn chào đời", icon: .flat("BanDoSao"), tone: .chiem,
-             keywords: ["bản đồ sao", "natal chart", "birth chart", "cung mọc", "chiêm tinh", "12 nhà"], route: nil),
+             keywords: ["bản đồ sao", "natal chart", "birth chart", "cung mọc", "chiêm tinh", "12 nhà"], route: "bandosao"),
         Tool(key: "cunghd", title: "12 cung hoàng đạo", place: "Chiêm tinh · cung của bạn, hôm nay", icon: .flat("HoangDao"), tone: .chiem,
              keywords: ["cung hoàng đạo", "12 cung", "horoscope", "zodiac", "bạch dương", "kim ngưu", "song tử", "cự giải", "sư tử", "xử nữ",
                         "thiên bình", "thiên yết", "bọ cạp", "nhân mã", "ma kết", "bảo bình", "song ngư"], route: "cunghd"),
         Tool(key: "thanso", title: "Thần số học", place: "Chiêm tinh · số chủ đạo, năm cá nhân", icon: .flat("ThanSo"), tone: .chiem,
              keywords: ["thần số học", "số chủ đạo", "nhân số học", "năm cá nhân", "pitago", "pythagoras"], route: "thanso"),
         Tool(key: "tarot", title: "Tarot", place: "Chiêm tinh · lá hôm nay, trải bài chiêm nghiệm", icon: .flat("Tarot"), tone: .chiem,
-             keywords: ["tarot", "bói bài", "lá bài hôm nay", "trải bài", "rút bài"], route: nil),
+             keywords: ["tarot", "bói bài", "lá bài hôm nay", "trải bài", "rút bài"], route: "tarot"),
         Tool(key: "thay", title: "Hỏi Thầy Lão Đại", place: "Hỏi chuyện ngày giờ, tuổi tác, phong tục", icon: .flat("HoiThay"), tone: .ngay,
-             keywords: ["thầy lão đại", "hỏi thầy", "thầy", "lão đại", "hỏi đáp", "tư vấn", "hỏi"], route: nil),
+             keywords: ["thầy lão đại", "hỏi thầy", "thầy", "lão đại", "hỏi đáp", "tư vấn", "hỏi"], route: "thay"),
     ]
 }
 
