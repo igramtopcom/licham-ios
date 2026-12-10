@@ -4,7 +4,7 @@ import LichAmCore
 // Lá số tử vi (Android ui/laso, docs/design/la-so-v1): danh sách lá → nhập ngày giờ sinh → lá số (Luận giải | Lá số 12 cung) → chương, cung.
 // Bản miễn phí (SPEC-033 §2): phần mở đầu, chương 1, đại vận hiện tại, tiểu vận năm nay, một câu cho mỗi cung, lưới 12 cung đủ sao.
 // Bản đầy đủ (Plus hoặc mua lá): mọi chương, mức từng cung, dải đại vận, tiểu vận năm nay và năm tới. Nhóm Tử vi dùng nâu đồng.
-// Lời, chọn sao trong ô, dòng thiên bàn ở core laso/LaSoUi. Chưa có ở iOS: sinh ở nước ngoài, màn tiểu vận từng năm, câu hỏi riêng, lộ trình 10 năm.
+// Lời, chọn sao trong ô, dòng thiên bàn ở core laso/LaSoUi. Chưa có ở iOS: sinh ở nước ngoài, câu hỏi riêng.
 
 private let lsFill = LAColor.dyn(0x945700, 0xF0BE5C)
 private let lsOnFill = LAColor.dyn(0xFFFFFF, 0x2A1C05)
@@ -93,9 +93,11 @@ final class LSStore: ObservableObject {
         let d = UserDefaults.standard
         // CI: qa_laso seed có một lá mẫu (Nguyễn Văn An, 15/4/1990, giờ Thìn); empty là chưa có lá nào.
         switch d.string(forKey: "qa_laso") {
-        case "seed":
-            let r = [LSRecord(id: "seed", name: "Nguyễn Văn An", rel: "self", male: true, y: 1990, m: 4, d: 15, hour: 8, minute: 0, place: "vn"),
+        case "seed", "family":
+            var r = [LSRecord(id: "seed", name: "Nguyễn Văn An", rel: "self", male: true, y: 1990, m: 4, d: 15, hour: 8, minute: 0, place: "vn"),
                      LSRecord(id: "seed2", name: "Trần Thị Lan", rel: "me", male: false, y: 1962, m: 9, d: 2, hour: -1, minute: 0, place: "vn_s")]
+            // family: thêm lá vợ có giờ sinh, để thẻ Đặt cạnh lá số người nhà có phần đặt cạnh.
+            if d.string(forKey: "qa_laso") == "family" { r.append(LSRecord(id: "seed3", name: "Phạm Thị Hoa", rel: "vo", male: false, y: 1992, m: 7, d: 21, hour: 10, minute: 0, place: "vn")) }
             d.set(try? JSONEncoder().encode(r), forKey: "laso.list")
             d.set(d.string(forKey: "qa_ls_read") == "1" ? ["seed": [0, 1]] : [String: [Int]](), forKey: "laso.read")
             d.set(d.string(forKey: "qa_ls_intro") != "1", forKey: "laso.introSeen")
@@ -171,6 +173,7 @@ struct LaSoView: View {
         if top.hasPrefix("edit:") { return "Sửa lá số" }
         if top.hasPrefix("story:") { return "Bài luận" }
         if top.hasPrefix("palace:") { return "Cung" }
+        if top.hasPrefix("year:") { return "Tiểu vận" }
         return "Lá số tử vi"
     }
 
@@ -187,6 +190,9 @@ struct LaSoView: View {
                     .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 32)
                 }
                 .onChange(of: stack) { _ in proxy.scrollTo("top") }
+                .onAppear {
+                    if let k = UserDefaults.standard.string(forKey: "qa_ls_scroll") { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { proxy.scrollTo(k, anchor: .top) } }
+                }
             }
         }
         .background(LAColor.bg.ignoresSafeArea())
@@ -214,6 +220,8 @@ private struct LSPage: View {
             LSStoryScreen(rec: r, index: n, go: go, replaceTop: replaceTop)
         } else if p.count == 3, p[0] == "palace", let r = store.record(p[1]), let k = Int(p[2]) {
             LSPalaceScreen(rec: r, start: k, go: go)
+        } else if p.count == 3, p[0] == "year", let r = store.record(p[1]), let y = Int(p[2]) {
+            LSYearScreen(rec: r, year: y, replaceTop: replaceTop)
         } else {
             LSList(go: go)
         }
@@ -460,7 +468,7 @@ private struct LSInput: View {
                 Text("Ngày sinh dương lịch").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
                 Button { pickDate = true } label: {
                     HStack {
-                        Text("\(d)/\(m)/\(y)").font(LAType.dateField).foregroundColor(LAColor.ink)
+                        Text("\(d)/\(m)/\(String(y))").font(LAType.dateField).foregroundColor(LAColor.ink)
                         Spacer()
                         Text("Đổi").font(LAType.secondaryStrong).foregroundColor(LAColor.lunar)
                     }
@@ -827,18 +835,27 @@ private struct LSHubFull: View {
                 ForEach([vy, vy + 1], id: \.self) { y in
                     let yc = LaSoUi.shared.yearCard(text: text, input: c.input, year: y)
                     if y != vy { Rectangle().fill(LAColor.line).frame(height: 1) }
-                    HStack(alignment: .top, spacing: 12) {
-                        LSDot(level: Int32(yc[0]) ?? 1).padding(.top, 6)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(LaSoUi.shared.keepNames(t: "Năm \(String(y)) · \(LaSoUi.shared.canChiYear(y: y))")).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
-                            Text((y == vy ? "Năm nay" : "Năm tới") + " · " + yc[1]).font(LAType.label).foregroundColor(LAColor.ink2)
-                            if !yc[2].isEmpty { Text(yc[2]).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+                    Button { if rec.hour >= 0 { go("year:\(rec.id):\(y)") } } label: {
+                        HStack(alignment: .top, spacing: 12) {
+                            LSDot(level: Int32(yc[0]) ?? 1).padding(.top, 6)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(LaSoUi.shared.keepNames(t: "Năm \(String(y)) · \(LaSoUi.shared.canChiYear(y: y))")).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                                Text((y == vy ? "Năm nay" : "Năm tới") + " · " + yc[1]).font(LAType.label).foregroundColor(LAColor.ink2)
+                                if !yc[2].isEmpty { Text(yc[2]).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            if rec.hour >= 0 { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(LAColor.ink2).padding(.top, 6) }
                         }
-                        Spacer(minLength: 0)
+                        .padding(.vertical, 10).contentShape(Rectangle())
                     }
-                    .padding(.vertical, 10)
+                    .buttonStyle(.plain).disabled(rec.hour < 0)
+                }
+                if rec.hour >= 0 {
+                    LSLink(text: "Xem tiểu vận các năm khác") { go("year:\(rec.id):\(vy + 2)") }
                 }
             }
+            LSRoadCard(rec: rec, c: c, text: text, go: go)
+            LSPairCard(rec: rec, c: c, text: text, go: go).id("pair")
             LSCard(gap: 0) {
                 Text("Mục lục").font(LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader).padding(.bottom, 4)
                 LSToc(items: st.toc, current: -1, done: Set(read)) { go("story:\(rec.id):\($0)") }
@@ -1489,5 +1506,304 @@ private struct LSPalaceScreen: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Tiểu vận từng năm (Android LaSoFlow TieuVanView)
+
+/// Trang tiểu vận một năm: dải chọn năm, các mục tiểu vận (bản đầy đủ), nút năm trước, năm sau.
+/// Bản miễn phí chỉ có thẻ mời (năm nay đã có tóm ở trang lá số).
+private struct LSYearScreen: View {
+    let rec: LSRecord
+    let year: Int
+    let replaceTop: (String) -> Void
+    @ObservedObject private var text = LSText.shared
+    @ObservedObject private var premium = Premium.shared
+    @State private var secs: [LaSoStory.Section]? = nil
+    @State private var builtFor: Int? = nil
+
+    var body: some View {
+        let now = lsViewYear()
+        let range = LaSoUi.shared.viewYearRange(input: rec.input(Int32(now)), now: Int32(now), view: Int32(year)).map { Int($0.int32Value) }
+        let lo = range[0], hi = range[1]
+        let full = premium.open(rec.item)
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollViewReader { sp in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(lo...hi, id: \.self) { y in
+                            LSChip(text: y == now ? "\(String(y)) · năm nay" : String(y), on: y == year) { replaceTop("year:\(rec.id):\(y)") }.id(y)
+                        }
+                    }
+                    .padding(.horizontal, 2)
+                }
+                .onAppear { sp.scrollTo(year, anchor: .center) }
+            }
+            if let t = text.text {
+                if !full {
+                    LSInvite(st: text.story(rec), title: year == now ? "Tiểu vận chi tiết năm \(String(year))" : "Tiểu vận năm \(String(year))",
+                             text: "Từng mặt trong năm, sao lưu niên, vận theo từng tháng âm; xem được năm tới và các năm khác.")
+                } else if let secs, builtFor == year {
+                    ForEach(Array(secs.enumerated()), id: \.offset) { _, s in
+                        LSCard(gap: 6) { LSSection(s: s, onPalace: nil) }
+                    }
+                    Text("Tiểu vận tính theo cung tiểu hạn và sao lưu niên của năm, đặt trong đại vận đang đi; để tham khảo và chiêm nghiệm.")
+                        .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+                } else {
+                    Text("Đang soạn tiểu vận năm \(String(year))…").font(LAType.secondary).foregroundColor(LAColor.ink2).padding(.horizontal, 4)
+                        .onAppear { build(t) }
+                }
+            } else {
+                Text("Chưa tải được lời luận.").font(LAType.secondary).foregroundColor(LAColor.ink2)
+            }
+            HStack(spacing: 10) {
+                if year > lo {
+                    Button { replaceTop("year:\(rec.id):\(year - 1)") } label: {
+                        HStack(spacing: 6) { Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold)); Text("Năm \(String(year - 1))") }
+                            .font(LAType.bodyStrong).foregroundColor(LAColor.lunar).frame(maxWidth: .infinity, minHeight: 52)
+                            .overlay(Capsule().stroke(LAColor.lunar.opacity(0.6), lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+                if year < hi {
+                    Button { replaceTop("year:\(rec.id):\(year + 1)") } label: {
+                        HStack(spacing: 6) { Text("Năm \(String(year + 1))"); Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)) }
+                            .font(LAType.bodyStrong).foregroundColor(lsOnFill).frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Capsule().fill(lsFill))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.top, 4)
+        }
+        .onChange(of: year) { _ in secs = nil; builtFor = nil }
+    }
+
+    private func build(_ t: LaSoText) {
+        let y = year
+        let input = rec.input(Int32(y))
+        let jd = AppZone.todayJd()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let s = LaSoUi.shared.tieuVan(text: t, input: input, todayJd: jd)
+            DispatchQueue.main.async { if y == year { secs = s; builtFor = y } }
+        }
+    }
+}
+
+// MARK: - Lộ trình 10 năm (Android LaSoRoad)
+
+/// Lộ trình 10 năm ở bản đầy đủ: lời dẫn, khoảng hợp cho việc lớn, việc chưa có năm thuận hẳn, từng năm gập sẵn, cách chọn năm.
+private struct LSRoadCard: View {
+    let rec: LSRecord
+    let c: Chart
+    let text: LaSoText
+    let go: (String) -> Void
+    @State private var road: Road? = nil
+    @State private var years = false
+    @State private var how = false
+
+    var body: some View {
+        let y0 = Int(c.input.viewYear)
+        LSCard(gap: 8) {
+            Text("Lộ trình 10 năm").font(LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+            Text("Từ \(String(y0)) tới \(String(y0 + 9)): năm hợp cho việc lớn, năm nên giữ nhịp, đại vận đi qua.")
+                .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            if let road {
+                lsMd(road.lead).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                Text("Khoảng hợp cho việc lớn").font(LAType.secondaryStrong).foregroundColor(LAColor.lunar).accessibilityAddTraits(.isHeader).padding(.top, 6)
+                if let e = road.empty { Text(e).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true) }
+                ForEach(Array(road.windows.enumerated()), id: \.offset) { _, w in
+                    LSRule()
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(w.title).font(LAType.bodyStrong).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                        Text("Năm " + w.span).font(LAType.secondaryStrong).foregroundColor(LAColor.lunar)
+                        ForEach(w.basis, id: \.self) { b in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("·").font(LAType.secondaryStrong).foregroundColor(LAColor.lunar)
+                                Text(b).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Text(w.todo).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 6)
+                }
+                ForEach(Array(road.pending.enumerated()), id: \.offset) { _, p in
+                    LSRule()
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(p.title).font(LAType.bodyStrong).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                        Text("Chưa có năm thuận hẳn, có năm dùng được").font(LAType.secondaryStrong).foregroundColor(LAColor.ink2)
+                        Text(p.text).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 6)
+                }
+                LSRule()
+                LSExpand(text: years ? "Thu gọn từng năm" : "Xem từng năm, \(String(y0)) tới \(String(y0 + 9))", open: years) { years.toggle() }
+                if years {
+                    ForEach(Array(road.years.enumerated()), id: \.offset) { i, r in
+                        if i > 0 { LSRule() }
+                        Button { if rec.hour >= 0 { go("year:\(rec.id):\(r.year)") } } label: { yearRow(r) }
+                            .buttonStyle(.plain).disabled(rec.hour < 0)
+                    }
+                }
+                LSExpand(text: how ? "Thu gọn" : "Năm hợp chọn thế nào", open: how) { how.toggle() }
+                if how {
+                    ForEach(road.notes, id: \.self) { Text($0).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+                }
+            } else {
+                Text("Đang dựng lộ trình…").font(LAType.secondary).foregroundColor(LAColor.ink2)
+                    .onAppear {
+                        let jd = AppZone.todayJd()
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            let r = LaSoUi.shared.road(text: text, c: c, todayJd: jd)
+                            DispatchQueue.main.async { road = r }
+                        }
+                    }
+            }
+        }
+        .id("road")
+    }
+
+    private func yearRow(_ r: RoadYear) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                LSDot(level: LaSoUi.shared.level(t: r.level))
+                Text(LaSoUi.shared.keepNames(t: r.label)).font(LAType.bodyStrong).foregroundColor(LAColor.ink).frame(maxWidth: .infinity, alignment: .leading)
+                Text(r.level.label.lowercased()).font(LAType.label).foregroundColor(LAColor.ink2)
+                if rec.hour >= 0 { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(LAColor.ink2) }
+            }
+            lsMd(r.line).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+            if let d = r.dai { lsMd(d).font(LAType.secondary).foregroundColor(r.daiChange ? LAColor.lunar : LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+            if !r.fits.isEmpty { Text("Năm hợp: " + r.fits.joined(separator: "; ") + ".").font(LAType.secondaryStrong).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true) }
+            ForEach(r.plans, id: \.self) { Text($0).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true) }
+            if let k = r.keep { lsMd(k).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true) }
+        }
+        .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+    }
+}
+
+// MARK: - Đặt cạnh lá số người nhà (Android LaSoPairCard, LaSoKin)
+
+/// Người nhà của một lá theo quan hệ trong danh sách: lá "Bản thân" có bạn đời (vợ, chồng), con, bố mẹ; lá vợ, chồng có bạn đời là
+/// "Bản thân" và các con; lá bố, mẹ có bạn đời là người kia và con là "Bản thân"; lá con có bố mẹ là "Bản thân" và vợ, chồng.
+struct LSKin {
+    var partner: LSRecord?
+    var children: [LSRecord] = []
+    var parents: [LSRecord] = []
+
+    static func of(_ r: LSRecord, _ all: [LSRecord]) -> LSKin {
+        let o = all.filter { $0.id != r.id }
+        let spouse: (LSRecord) -> Bool = { $0.rel == "vo" || $0.rel == "chong" }
+        switch r.rel {
+        case "self": return LSKin(partner: o.first(where: spouse), children: o.filter { $0.rel == "con" },
+                                  parents: o.filter { $0.rel == "bo" } + o.filter { $0.rel == "me" })
+        case "vo", "chong": return LSKin(partner: o.first { $0.rel == "self" }, children: o.filter { $0.rel == "con" })
+        case "bo": return LSKin(partner: o.first { $0.rel == "me" }, children: o.filter { $0.rel == "self" })
+        case "me": return LSKin(partner: o.first { $0.rel == "bo" }, children: o.filter { $0.rel == "self" })
+        case "con": return LSKin(partner: nil, parents: [o.first { $0.rel == "self" }, o.first(where: spouse)].compactMap { $0 })
+        default: return LSKin(partner: nil)
+        }
+    }
+
+    static func short(_ r: LSRecord) -> String {
+        let n = r.name.trimmingCharacters(in: .whitespaces).components(separatedBy: " ").last ?? ""
+        return n.isEmpty ? r.relLabel.lowercased() : n
+    }
+}
+
+/// Thẻ ở bản đầy đủ của lá đang xem: mỗi người nhà đã mở đầy đủ thì đặt hai cung cạnh nhau; chưa mở hay chưa có giờ thì một dòng nhắc.
+private struct LSPairCard: View {
+    let rec: LSRecord
+    let c: Chart
+    let text: LaSoText
+    let go: (String) -> Void
+    @ObservedObject private var store = LSStore.shared
+    @ObservedObject private var premium = Premium.shared
+
+    var body: some View {
+        let kin = LSKin.of(rec, store.list)
+        let people = [kin.partner].compactMap { $0 } + kin.children + kin.parents
+        if !people.isEmpty {
+            let me = LaSoUi.shared.goiRaw(c: c)
+            LSCard(gap: 8) {
+                Text("Đặt cạnh lá số người nhà").font(LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                Text("Hai lá đặt cạnh nhau để tìm cách sống cùng cho thuận: nét hợp, chỗ cần nhường, việc nên làm.")
+                    .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                ForEach(Array(people.enumerated()), id: \.element.id) { i, o in
+                    let partner = o.id == kin.partner?.id
+                    let parent = !partner && kin.parents.contains { $0.id == o.id }
+                    let grown = parent && c.ageView >= 23
+                    let kind = partner ? 0 : grown ? 1 : parent ? 2 : 3
+                    let who = LSKin.short(o)
+                    LSRule()
+                    if o.hour < 0 {
+                        LSRow(action: { go("chart:\(o.id)") }) {
+                            Text("Lá số của \(who) chưa có giờ sinh nên chưa đặt cạnh được. Chạm để mở lá đó và thêm giờ sinh.")
+                                .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else if !premium.open(o.item) {
+                        let what = kind == 0 ? "Phu Thê của \(me) với Mệnh của \(who)." : kind == 1 ? "Phụ Mẫu của \(me) với Mệnh của \(who)."
+                            : kind == 2 ? "Tử Tức của \(who) với Mệnh của \(me)." : "Tử Tức của \(me) với Mệnh của \(who)."
+                        LSRow(action: { go("chart:\(o.id)") }) {
+                            Text("Lá số của \(who) chưa mở đầy đủ. Mở đầy đủ lá đó (hoặc có gói Plus) để đặt cạnh " + what)
+                                .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else {
+                        LSPairBlock(mine: rec.input(c.input.viewYear), other: o.input(c.input.viewYear), kind: kind, text: text, openFirst: i == 0)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct LSPairBlock: View {
+    let mine: LaSoInput
+    let other: LaSoInput
+    let kind: Int
+    let text: LaSoText
+    let openFirst: Bool
+    @State private var read: LaSoPair.Read? = nil
+    @State private var open: Bool? = nil
+    @State private var why = false
+
+    var body: some View {
+        let isOpen = open ?? openFirst
+        VStack(alignment: .leading, spacing: 6) {
+            if let r = read {
+                Text(r.title).font(LAType.bodyStrong).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                Text(r.sub).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                if isOpen {
+                    ForEach(Array(r.parts.enumerated()), id: \.offset) { _, pt in
+                        Text(pt.label).font(LAType.secondaryStrong).foregroundColor(LAColor.lunar).accessibilityAddTraits(.isHeader).padding(.top, 4)
+                        ForEach(pt.lines, id: \.self) { lsMd($0).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    if !r.todo.isEmpty {
+                        Text("Nên làm").font(LAType.secondaryStrong).foregroundColor(LAColor.lunar).accessibilityAddTraits(.isHeader).padding(.top, 4)
+                        ForEach(r.todo, id: \.self) { t in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("·").font(LAType.bodyStrong).foregroundColor(LAColor.lunar)
+                                lsMd(t).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    LSExpand(text: "Căn cứ và cách đặt cạnh", open: why) { why.toggle() }
+                    if why {
+                        Text(r.basis).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                        Text(r.note).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                LSExpand(text: isOpen ? "Thu gọn" : "Xem phần đặt cạnh", open: isOpen) { open = !isOpen }
+            } else {
+                Text("Đang đặt hai lá cạnh nhau…").font(LAType.secondary).foregroundColor(LAColor.ink2)
+                    .onAppear {
+                        let a = mine, b = other, k = kind, t = text
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            let r = LaSoUi.shared.pairRead(text: t, mine: a, other: b, kind: Int32(k))
+                            DispatchQueue.main.async { read = r }
+                        }
+                    }
+            }
+        }
+        .padding(.vertical, 4)
     }
 }

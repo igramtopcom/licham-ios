@@ -334,3 +334,32 @@ struct ChartCardView: View {
         .accessibilityValue(d.isBest ? (chart.personal ? "Hợp tuổi nhất" : "Tốt nhất") : "")
     }
 }
+
+/// Thẻ Tử vi năm ở Trang chủ dịp tháng Chạp và nửa đầu tháng Giêng (Android TuViYearHomeCard): một dòng theo tuổi, nút mở Tử vi năm.
+struct HomeTuViYearCard: View {
+    let lunarYear: Int32
+    let onOpen: () -> Void
+    @ObservedObject private var profile = ProfileStore.shared
+
+    var body: some View {
+        let line: String = {
+            if let by = profile.birthYear, let f = profile.female {
+                let r = YearlyTuVi.shared.of(birthYear: Int32(by), lunarYear: lunarYear, female: f)
+                return "Tuổi \(r.birth.label): \(YearlyText.shared.headline(r: r))."
+            }
+            return "Sao chiếu mệnh, hạn năm, tháng đẹp và việc lớn trong năm theo tuổi của bạn và người thân."
+        }()
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Tử vi năm \(CanChiCalculator.shared.year(lunarYear: lunarYear).label) \(String(lunarYear))")
+                .font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+            Text(line).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            Button(action: onOpen) {
+                Text("Xem tử vi năm").font(LAType.bodyStrong).foregroundColor(LAColor.acc)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Capsule().fill(LAColor.accContainer))
+            }
+            .buttonStyle(.plain)
+        }
+        .card()
+    }
+}

@@ -82,6 +82,9 @@ struct EventsView: View {
             }
             .background(LAColor.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            .onReceive(NotificationCenter.default.publisher(for: .openEvent)) { n in
+                if let id = n.object as? String, store.event(id: id) != nil { path = [.event(id)] }
+            }
             .navigationDestination(for: EventRoute.self) { r in
                 switch r {
                 case .event(let id): EventDetailView(id: id)

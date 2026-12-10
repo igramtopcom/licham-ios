@@ -15,6 +15,7 @@ struct HomeView: View {
     /// Hỏi Thầy từ thẻ Trang chủ: câu hỏi gửi ngay khi mở màn Thầy.
     @State private var thayQ = ""
     @State private var showThay = false
+    @State private var showTuViNam = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dts
 
@@ -52,6 +53,9 @@ struct HomeView: View {
                 if s.isToday, let g = HomeExtras.shared.greeting(jd: jd) { HolidayGreetingCardView(g: g).id("greet") }
                 if let le = s.le { LeCardView(le: le, jd: jd).id("le") }
                 if let eve = s.eve { EveCardView(eve: eve).id("eve") }
+                if let ty = tuViYear(s) {
+                    HomeTuViYearCard(lunarYear: ty) { showTuViNam = true }.id("tuvinam")
+                }
                 if let x = HomeExtras.shared.xuatHanhOf(jd: jd, todayJd: todayJd, hour: AppZone.hour()) { XuatHanhCardView(x: x).id("xuat") }
                 HoursCard(sheet: s)
                 NenKyCard(sheet: s).id("nenky")
@@ -86,6 +90,7 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $showDetail) { DayDetailView(jd: jd, todayJd: todayJd) }
         .navigationDestination(isPresented: $showThay) { ThayView(initial: thayQ) }
+        .navigationDestination(isPresented: $showTuViNam) { TuViNamView(year: tuViYear(s).map { Int($0) }) }
         }
         .environment(\.tone, tone)
         .tint(tone.acc)
@@ -106,6 +111,16 @@ struct HomeView: View {
 }
 
 extension HomeView {
+    /// Tháng Chạp và nửa đầu tháng Giêng (không nhuận), xem hôm nay: năm âm cần xem tử vi (tháng Chạp thì năm tới).
+    fileprivate func tuViYear(_ s: HomeSheet) -> Int32? {
+        guard s.isToday else { return nil }
+        let l = LunarCalendar.shared.jdToLunar(dayNumber: jd, timeZone: 7.0)
+        if l.isLeap { return nil }
+        if l.month == 12 { return l.year + 1 }
+        if l.month == 1 && l.day <= 15 { return l.year }
+        return nil
+    }
+
     /// Lời chào và nút viên "Tháng 12 ⌄" mở lịch tháng (chữ lớn: nút xuống dòng riêng).
     @ViewBuilder fileprivate func header(_ s: HomeSheet) -> some View {
         let greeting = Text(s.greeting).font(LAType.greeting).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)

@@ -4,6 +4,8 @@ import LichAmCore
 /// Xem trước widget Tờ lịch trong app (CI không chụp được màn hình chính): cùng view với widget, khung đúng cỡ iPhone 6,1 inch.
 struct WidgetPreviewView: View {
     @Environment(\.dismiss) private var dismiss
+    /// Nạp kho sự kiện trước khi vẽ: kho ghi danh sách vào App Group cho widget (bản xem trước đọc cùng chỗ).
+    @ObservedObject private var events = EventStore.shared
     private var entry: DayEntry { DayEntry(date: Date(), jd: AppZone.todayJd(), hour: AppZone.hour()) }
 
     var body: some View {

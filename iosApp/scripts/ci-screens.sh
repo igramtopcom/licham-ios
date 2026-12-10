@@ -80,6 +80,7 @@ shot home-tet-dark dark large 2027-02-06 9
 shot home-bottom-large light extra-extra-extra-large 2026-12-09 10 nenky
 shot home-ask light large 2026-12-09 10 ask
 shot home-ask-large light extra-extra-extra-large 2026-12-09 10 ask
+shot home-tvn light large 2027-01-20 9 tuvinam
 shot home-month light large 2026-12-09 10 "" open
 shot home-month-dark dark large 2027-02-06 9 "" open
 shot home-month-large light extra-extra-extra-large 2026-12-09 10 "" open
@@ -227,6 +228,10 @@ xshot ls-grid-dark dark large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa
 xshot ls-story light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen 'chart:seed>story:seed:0'
 xshot ls-locked light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen 'chart:seed>story:seed:2'
 xshot ls-story-full light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_plus plus -qa_ls_screen 'chart:seed>story:seed:5'
+xshot ls-year light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_plus plus -qa_ls_screen 'chart:seed>year:seed:2027'
+xshot ls-year-free light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen 'chart:seed>year:seed:2028'
+xshot ls-road light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_read 1 -qa_plus plus -qa_ls_scroll road -qa_ls_screen chart:seed
+xshot ls-pair light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso family -qa_ls_read 1 -qa_plus plus -qa_ls_scroll pair -qa_ls_screen chart:seed
 xshot ls-palace light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen 'chart:seed>palace:seed:-1'
 xshot ls-palace-full light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_plus plus -qa_ls_screen 'chart:seed>palace:seed:4'
 xshot ls-nohour light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen chart:seed2
@@ -252,6 +257,10 @@ xshot ns-full-theme light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus 
 xshot ns-full-year light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_scroll year
 xshot ns-balance light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_scroll balance
 xshot ns-table light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_open table -qa_natal_scroll deep
+xshot ns-pair light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_pair lan
+xshot ns-pair-dark dark large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_pair minh
+xshot ns-pair-full light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_pair lan -qa_natal_scroll pairpull
+xshot ns-pair-deep light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_pair lan -qa_natal_scroll pairdeep
 xshot ns-time light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_open time -qa_natal_scroll deep
 xshot ns-chi light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_sel lan
 xshot ns-unknown light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_sel minh
@@ -268,6 +277,7 @@ xshot th-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_thay_de
 xshot wg-light light large 2026-12-09 10 -qa_tab 2 -qa_widget 1
 xshot wg-dark dark large 2027-02-06 9 -qa_tab 2 -qa_widget 1
 xshot wg-ram light large 2026-12-24 15 -qa_tab 2 -qa_widget 1
+xshot wg-event light large 2026-12-09 10 -qa_tab 2 -qa_widget 1 -qa_events demo
 xshot wl-1 light large 2026-12-09 10 -qa_welcome 1
 xshot wl-2 dark large 2026-12-09 10 -qa_welcome 1 -qa_welcome_step 1
 xshot wl-3 light large 2026-12-09 10 -qa_welcome 1 -qa_welcome_step 2

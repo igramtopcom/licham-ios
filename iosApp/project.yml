@@ -41,6 +41,11 @@ targets:
       - path: ../androidApp/src/main/assets/tarot
         type: folder
         buildPhase: resources
+      # Âm thanh Gieo quẻ (lắc ống thẻ, kết quả): cùng tệp với Android.
+      - path: ../androidApp/src/main/res/raw/gq_shake.mp3
+        buildPhase: resources
+      - path: ../androidApp/src/main/res/raw/gq_result.mp3
+        buildPhase: resources
       # Ảnh Thầy Lão Đại: cùng tệp với Android.
       - path: ../androidApp/src/main/res/drawable-nodpi/laodai_avatar.webp
         buildPhase: resources
@@ -53,6 +58,11 @@ targets:
         embed: false
       # Widget màn hình chính và màn khóa (nhúng vào app).
       - target: LichAmWidget
+    # App Group chung với widget: app ghi danh sách sự kiện của bạn để widget hiện giỗ, sinh nhật sắp tới.
+    entitlements:
+      path: LichAm/LichAm.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.rvn.licham]
     info:
       path: LichAm/Info.plist
       properties:
@@ -78,7 +88,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rvn.licham
         PRODUCT_NAME: LichAm
-  # Widget Tờ lịch hôm nay (WidgetKit): tính bằng lõi LichAmCore ngay trong widget, không cần App Group.
+  # Widget Tờ lịch hôm nay (WidgetKit): tính bằng lõi LichAmCore ngay trong widget; sự kiện của bạn đọc qua App Group.
   LichAmWidget:
     type: app-extension
     platform: iOS
@@ -93,6 +103,10 @@ targets:
         embed: false
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
+    entitlements:
+      path: LichAmWidget/LichAmWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.rvn.licham]
     info:
       path: LichAmWidget/Info.plist
       properties:

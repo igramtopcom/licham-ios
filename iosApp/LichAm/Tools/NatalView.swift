@@ -420,6 +420,9 @@ struct NatalView: View {
     @State private var detail: String? = UserDefaults.standard.string(forKey: "qa_natal_detail")
     @State private var glossary = UserDefaults.standard.string(forKey: "qa_natal_terms") == "1"
     @State private var soon = false
+    @State private var pairOpen = UserDefaults.standard.string(forKey: "qa_natal_pair") != nil
+    @State private var partnerId: String? = UserDefaults.standard.string(forKey: "qa_natal_pair").flatMap { $0.isEmpty || $0 == "1" ? nil : $0 } ?? UserDefaults.standard.string(forKey: "natal.partner")
+    @State private var addingPartner = false
 
     private var rec: NatalRec? { store.records.first { $0.id == store.selected } ?? store.records.first }
 
@@ -449,7 +452,11 @@ struct NatalView: View {
         .onAppear { loader.load() }
         .sheet(item: $editing) { e in
             NatalForm(initial: e, canDelete: store.records.contains { $0.id == e.id }, onDelete: { store.delete(e.id); editing = nil }) { saved in
-                store.save(saved); editing = nil
+                // Lập người thứ hai từ Hợp đôi: giữ người đang xem, chọn người mới làm người thứ hai.
+                let keep = addingPartner ? rec?.id : nil
+                store.save(saved)
+                if let keep { store.selected = keep; partnerId = saved.id; UserDefaults.standard.set(saved.id, forKey: "natal.partner") }
+                addingPartner = false; editing = nil
             }
         }
         .sheet(item: Binding(get: { detail.map { NKeyId(id: $0) } }, set: { detail = $0?.id })) { k in
@@ -471,7 +478,12 @@ struct NatalView: View {
                     NChip(text: "+ Thêm người", on: false) { editing = NatalRec.blank() }
                 }
             }
-            if let ready = box.ready, box.key == rec {
+            if pairOpen {
+                NatalPairSection(me: rec, records: store.records,
+                                 partnerId: Binding(get: { partnerId }, set: { partnerId = $0; UserDefaults.standard.set($0, forKey: "natal.partner") }),
+                                 onAdd: { addingPartner = true; editing = NatalRec.blank("Người yêu") },
+                                 onBack: { pairOpen = false }, onLocked: { soon = true })
+            } else if let ready = box.ready, box.key == rec {
                 page(rec, ready)
             } else {
                 pending(rec)
@@ -514,6 +526,7 @@ struct NatalView: View {
             NNotice(msg: "Nơi sinh đang lấy tạm theo miền. Chọn đúng tỉnh hoặc thành phố để Cung Mọc và các nhà chính xác hơn.", action: "Chọn nơi sinh") { editing = rec }
         }
         if let n = NatalUi.shared.timeNotice(rec: rec.kt, r: r) { NNotice(msg: n[0], action: n[1]) { editing = rec } }
+        NPairEntry(rec: rec) { pairOpen = true }
         NatalKeys(r: r) { detail = $0 }
         NatalThemes(rec: rec, ready: ready, full: full, onLocked: { soon = true }, onWhy: { detail = $0 }, onTerms: { glossary = true })
         NatalYearSection(y: ready.year, full: full, voice: voice) { soon = true }.id("year")
@@ -1344,5 +1357,267 @@ private struct NatalPlacePicker: View {
             .background(RoundedRectangle(cornerRadius: 10).fill(on ? LAColor.accContainer : .clear)).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Hợp đôi
+
+/// Lối vào Hợp đôi ngay dưới bìa (Android PairEntry).
+private struct NPairEntry: View {
+    let rec: NatalRec
+    let onOpen: () -> Void
+    var body: some View {
+        let who = rec.rel == "Tôi" ? "bạn" : { let g = NatalUi.shared.givenName(full: rec.name); return g.isEmpty ? rec.rel : g }()
+        Button(action: onOpen) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Hợp đôi").font(LAType.secondaryStrong).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                    Text("Đặt bản đồ của \(who) cạnh bản đồ người yêu, bạn bè hay người nhà: điều hút hai người lại, chỗ dễ lệch nhịp.")
+                        .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundColor(LAColor.acc)
+            }
+            .card()
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Mở Hợp đôi")
+    }
+}
+
+private final class NatalPairBox: ObservableObject {
+    @Published var ready: NatalUi.PairReady?
+    @Published var key: String?
+    private var job = 0
+    func prepare(_ me: NatalRec, _ p: NatalRec, _ kind: Int) {
+        let k = "\(me.id)|\(p.id)|\(kind)|\(me.y)\(me.m)\(me.d)\(me.mode)\(me.h)\(me.min)\(p.y)\(p.m)\(p.d)\(p.mode)\(p.h)\(p.min)"
+        if key == k, ready != nil { return }
+        key = k; ready = nil
+        job += 1
+        let my = job
+        let a = me.kt, b = p.kt
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = NatalUi.shared.preparePair(me: a, partner: b, kind: Int32(kind))
+            DispatchQueue.main.async { if my == self.job { self.ready = r } }
+        }
+    }
+}
+
+/// Hợp đôi (thay thân trang bản đồ khi mở, như Android PairSection): chọn người thứ hai, kiểu quan hệ, đọc lời.
+/// Miễn phí đoạn tóm và chỗ dễ va nhất kèm cách làm; Plus đọc đủ ba phần, đọc sâu và Căn cứ.
+private struct NatalPairSection: View {
+    let me: NatalRec
+    let records: [NatalRec]
+    @Binding var partnerId: String?
+    let onAdd: () -> Void
+    let onBack: () -> Void
+    let onLocked: () -> Void
+    @ObservedObject private var pm = Premium.shared
+    @StateObject private var box = NatalPairBox()
+    @State private var kind: Int? = nil
+    @State private var basisOpen = false
+
+    var body: some View {
+        let others = records.filter { $0.id != me.id }
+        let partner = others.first { $0.id == partnerId } ?? others.first
+        let meName = me.rel == "Tôi" ? "Bạn" : { let g = NatalUi.shared.givenName(full: me.name); return g.isEmpty ? me.rel : g }()
+        Button(action: onBack) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).foregroundColor(LAColor.acc)
+                Text("Về bản đồ của \(me.rel == "Tôi" ? "bạn" : meName)").font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
+            }
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        ZLacquerCard(header: {
+            ZEyebrow(text: "Hợp đôi")
+            Text(partner.map { NatalUi.shared.pairTitle(a: me.kt, b: $0.kt) } ?? "\(meName) và một người nữa")
+                .font(LAType.title).foregroundColor(HubCream).accessibilityAddTraits(.isHeader)
+            Text("Hai bản đồ gặp nhau ở đâu: góc chiếu giữa các sao cá nhân và nguyên tố của Mặt Trời, Mặt Trăng.")
+                .font(LAType.label).foregroundColor(zCream2).fixedSize(horizontal: false, vertical: true)
+        }, content: { EmptyView() }, hasBody: false)
+        if let partner {
+            let k = kind ?? Int(NatalUi.shared.guessKind(a: me.kt, b: partner.kt))
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Người thứ hai").font(LAType.labelStrong).foregroundColor(LAColor.ink2)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        let labels = NatalUi.shared.personChips(others: others.map { $0.kt })
+                        ForEach(Array(others.enumerated()), id: \.element.id) { i, r in
+                            NChip(text: labels[i], on: r.id == partner.id) { partnerId = r.id; kind = nil }
+                        }
+                        NChip(text: "+ Thêm người", on: false, action: onAdd)
+                    }
+                }
+                Text("Đọc theo").font(LAType.labelStrong).foregroundColor(LAColor.ink2).padding(.top, 4)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(NatalUi.shared.pairKinds.enumerated()), id: \.offset) { i, l in
+                            NChip(text: l, on: i == k, small: true) { kind = i }
+                        }
+                    }
+                }
+            }
+            if let ready = box.ready {
+                pairBody(ready, k)
+            } else {
+                Text("Đang đặt hai bản đồ cạnh nhau…").font(LAType.secondary).foregroundColor(LAColor.ink3)
+            }
+            Color.clear.frame(height: 0)
+                .onAppear { box.prepare(me, partner, k) }
+                .onChange(of: "\(partner.id)|\(k)") { _ in box.prepare(me, partner, k) }
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Cần bản đồ của người thứ hai").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                Text("Lập bản đồ cho người yêu, bạn bè hay người nhà (ngày sinh, giờ sinh nếu biết, nơi sinh) để xem hai bản đồ hút nhau ở đâu, dễ lệch nhịp ở đâu.")
+                    .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                NPrimary(text: "Lập bản đồ người thứ hai", action: onAdd)
+            }
+            .card()
+        }
+    }
+
+    @ViewBuilder private func pairBody(_ ready: NatalUi.PairReady, _ k: Int) -> some View {
+        let r = ready.r
+        let d = ready.deep
+        let full = pm.open(ready.premiumKey)
+        ForEach(r.dropped, id: \.self) { NNote(text: $0) }
+        NSection(title: "Tóm lại")
+        Text(r.summary).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).card()
+        if let c = d.caution { NPairCaution(k: c) }
+        if full {
+            Text(r.lead).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).padding(.top, 4)
+            NSection(title: "Điều hút hai người lại").id("pairpull")
+            ForEach(Array(r.pulls.enumerated()), id: \.offset) { NPairPoint(p: $0.element) }
+            NSection(title: "Chỗ dễ lệch nhịp", hint: "Chỗ nào cũng kèm cách làm ở phần sau")
+            if r.rubs.isEmpty {
+                Text("Giữa các sao cá nhân của hai người không có góc giằng co nào chặt. Chỗ lệch nhịp, nếu có, thường đến từ thói quen hằng ngày hơn là từ bản đồ.")
+                    .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).card()
+            } else {
+                ForEach(Array(r.rubs.enumerated()), id: \.offset) { NPairPoint(p: $0.element) }
+            }
+            NSection(title: "Cách ở cùng nhau cho êm")
+            NBullets(items: r.ease).card()
+            NSection(title: "Đọc sâu hai bản đồ", hint: "Từng chiều một: sao của ai chạm sao của ai, lệch bao nhiêu độ").id("pairdeep")
+            ForEach(d.notes, id: \.self) { NNote(text: $0) }
+            ForEach(Array(ready.groups.enumerated()), id: \.offset) { _, g in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(g.title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                    Text(g.hint).font(LAType.label).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 4).padding(.top, 6)
+                ForEach(Array(g.cards.enumerated()), id: \.offset) { NPairDeepCard(p: $0.element) }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { basisOpen.toggle() } } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Căn cứ").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                            Text(d.basisHint).font(LAType.label).foregroundColor(LAColor.ink3)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundColor(LAColor.ink2).rotationEffect(.degrees(basisOpen ? 90 : 0))
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if basisOpen {
+                    ForEach(d.basisLines, id: \.self) { Text($0).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+                }
+            }
+            .card()
+        } else {
+            PlusInvite(title: "Hợp đôi đầy đủ",
+                       text: "Bản đầy đủ đọc các góc chiếu chặt nhất giữa hai bản đồ theo từng chiều: sao Kim với sao Hỏa, Mặt Trời với Mặt Trăng, sao Thổ, sao Mộc; Bắc Giao Điểm của mỗi người đặt vào bản đồ người kia, cùng cách ở cùng nhau cho êm.",
+                       items: ready.includes, action: onLocked)
+        }
+        Text("Hoàng đạo nhiệt đới. Mọi phần tính trên máy, không cần mạng. Nội dung để tham khảo, chiêm nghiệm.")
+            .font(LAType.label).foregroundColor(LAColor.ink3).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+    }
+}
+
+private struct NBullets: View {
+    let items: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(items, id: \.self) { t in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("•").font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
+                    Text(t).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct NBasis: View {
+    let text: String
+    var body: some View {
+        Text(text).font(LAType.label).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8).fill(LAColor.paper2))
+    }
+}
+
+private struct NPairPoint: View {
+    let p: PairPoint
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Text(p.title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                if let l = p.level { NLevel(l: l) }
+            }
+            Text(p.text).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            if !p.basis.isEmpty { NBasis(text: p.basis) }
+        }
+        .card()
+    }
+}
+
+/// Chỗ dễ va nhất (miễn phí): tên góc, câu tóm, cách làm, căn cứ.
+private struct NPairCaution: View {
+    let k: PairCaution
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Text(k.title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                NLevel(l: k.level)
+            }
+            Text(k.text).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Cách làm").font(LAType.labelStrong).foregroundColor(LAColor.ink)
+                Text(k.tip).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2))
+            Text(k.basis).font(LAType.label).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
+        }
+        .card()
+    }
+}
+
+private struct NPairDeepCard: View {
+    let p: DeepPairCard
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                Text(p.title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                if let l = p.level { NLevel(l: l) }
+            }
+            Text(p.text).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            if !p.items.isEmpty { NBullets(items: p.items) }
+            if !p.acts.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Việc hai người làm được").font(LAType.labelStrong).foregroundColor(LAColor.ink)
+                    NBullets(items: p.acts)
+                }
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2))
+            }
+            if !p.basis.isEmpty { NBasis(text: p.basis) }
+        }
+        .card()
     }
 }

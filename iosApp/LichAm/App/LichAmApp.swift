@@ -3,6 +3,7 @@ import LichAmCore
 
 @main
 struct LichAmApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     init() {
         // Bài khấn cho thẻ cúng lễ (core Rituals); thiếu tệp thì Trang chủ chỉ không hiện thẻ cúng.
         if let url = Bundle.main.url(forResource: "vankhan", withExtension: "json"),
@@ -74,6 +75,11 @@ struct MainTabView: View {
         }
         .tint(LAColor.acc)
         .onChange(of: scenePhase) { if $0 == .active { tet = MainTabView.tetNow() } }
+        .onOpenURL { url in
+            // Từ widget: licham://event/<id> mở chi tiết sự kiện, licham://today mở Trang chủ.
+            if url.host == "event", let id = url.pathComponents.dropFirst().first { NotifyRoute.open(id: "ev:" + id, tool: nil) }
+            else { tab = 0 }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .openTab)) { n in
             if let i = n.object as? Int { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = i } }
         }

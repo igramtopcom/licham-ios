@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import CoreMotion
 import UserNotifications
 import LichAmCore
@@ -122,6 +123,25 @@ final class GQShake: ObservableObject {
     func stop() { mm.stopDeviceMotionUpdates() }
 }
 
+/// Âm thanh lắc, kết quả (cùng tệp với Android). Phiên âm thanh "ambient": máy để im lặng thì không phát, không ngắt nhạc đang nghe.
+enum GQSound {
+    static var on: Bool {
+        get { UserDefaults.standard.object(forKey: "gq.sound") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "gq.sound") }
+    }
+    private static var players: [String: AVAudioPlayer] = [:]
+    static func play(_ name: String) {
+        guard on else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        if players[name] == nil, let url = Bundle.main.url(forResource: name, withExtension: "mp3") {
+            players[name] = try? AVAudioPlayer(contentsOf: url)
+        }
+        guard let p = players[name] else { return }
+        p.currentTime = 0
+        p.play()
+    }
+}
+
 private func tick() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
 private func thud() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
 private func hexLines(_ n: Int) -> [Bool] { KinhDich.shared.byNumber(n: Int32(n)).lines.map { $0.boolValue } }
@@ -144,6 +164,7 @@ struct GieoQueView: View {
     @State private var study = false
     @State private var sub: String?
     @State private var remind = GQStore.shared.remind
+    @State private var soundTick = 0
     @State private var remindTime: Date
     @State private var guide = false
     @State private var rng: GQRandom?
@@ -275,6 +296,7 @@ struct GieoQueView: View {
         }
         .buttonStyle(.plain)
         remindRow
+        soundRow
         guideSection
     }
 
@@ -294,6 +316,19 @@ struct GieoQueView: View {
             }
         }
         .padding(4).background(RoundedRectangle(cornerRadius: 18).fill(LAColor.paper2))
+    }
+
+    /// Tiếng lắc ống thẻ, đồng xu (Android SoundRow): máy để im lặng thì không phát.
+    private var soundRow: some View {
+        Toggle(isOn: Binding(get: { GQSound.on }, set: { GQSound.on = $0; soundTick += 1 })) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Tiếng lắc ống thẻ, đồng xu").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                Text("Máy để im lặng thì không phát").font(LAType.label).foregroundColor(LAColor.ink2)
+            }
+        }
+        .tint(GQ.fill)
+        .id(soundTick)
+        .padding(.horizontal, 4).frame(minHeight: 52)
     }
 
     private var remindRow: some View {
@@ -553,6 +588,7 @@ private struct GQRutCard: View {
         phase = .shaking; keo = nil
         Task { @MainActor in
             stickP = 0; drawn = 0
+            GQSound.play("gq_shake")
             let beats = calm ? 2 : 9
             withAnimation(.easeOut(duration: 0.2)) { jitter = 1 }
             shakePhase = 0
@@ -587,6 +623,7 @@ private struct GQRutCard: View {
             if a != b {
                 let e = GQEntry(jd: jd, method: 0, topic: topic, hex: drawn, sums: "")
                 onSave(e); saved = e; phase = .done
+                GQSound.play("gq_result")
             } else {
                 phase = .idle
                 withAnimation(.easeOut(duration: 0.2)) { rock = 0 }
@@ -728,6 +765,7 @@ private struct GQXuCard: View {
         flipping = true
         Task { @MainActor in
             let s = toss()
+            if sums.isEmpty { GQSound.play("gq_shake") }
             tick()
             flip = 0
             withAnimation(.easeInOut(duration: calm ? 0.12 : 0.95)) { flip = 1 }
@@ -740,6 +778,7 @@ private struct GQXuCard: View {
             if sums.count == 6 {
                 let d = digits
                 onSave(GQEntry(jd: jd, method: 1, topic: topic, hex: Int(GieoQueUi.shared.primaryOf(digits: d)), sums: d))
+                GQSound.play("gq_result")
             }
         }
     }
@@ -868,7 +907,7 @@ struct GQResultView: View {
         let topicName = ui.TOPICS[max(0, min(4, entry.topic))]
         VStack(alignment: .leading, spacing: 14) {
             let dd = LunarCalendar.shared.jdToDate(jd: entry.jd)
-            Text(study ? "Sổ 64 quẻ · \(met ? "đã gặp" : "chưa gặp")" : "\(ui.METHODS[entry.method]) · ngày \(dd.day)/\(dd.month)/\(dd.year)")
+            Text(study ? "Sổ 64 quẻ · \(met ? "đã gặp" : "chưa gặp")" : "\(ui.METHODS[entry.method]) · ngày \(dd.day)/\(dd.month)/\(String(dd.year))")
                 .font(LAType.label).foregroundColor(LAColor.ink2)
             GQAsked(q: question, center: false)
             HStack(alignment: .center, spacing: 16) {

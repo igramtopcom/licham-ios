@@ -138,6 +138,21 @@ object HomeExtras {
         }
     }
 
+    /**
+     * Dải sự kiện cho widget (Android WidgetModel.event): sự kiện của bạn trong 30 ngày tới trước (giỗ, sinh nhật), không có thì ngày lễ
+     * gần nhất; chỉ từ ngày mai (hôm nay đã ở chip). [raw]: danh sách sự kiện dạng JSON như app lưu. Trả [tên, khi nào, jd, id sự kiện hoặc ""].
+     */
+    fun widgetEvent(raw: String?, todayJd: Int): List<String>? {
+        fun short(t: String) = t.substringBefore(" · ").substringBefore(" – ").trim().ifBlank { t }
+        fun whenText(d: Int) = when (d) { 0 -> "hôm nay"; 1 -> "ngày mai"; else -> "còn $d ngày" }
+        val mine = runCatching { com.rvn.licham.core.events.UserEventsJson.read(raw, todayJd) }.getOrDefault(emptyList())
+        com.rvn.licham.core.events.EventsData.mine(mine, todayJd + 1, todayJd + 30).minByOrNull { it.jd }?.let { i ->
+            return listOf(short(i.title), whenText(i.jd - todayJd), "${i.jd}", i.event?.id.orEmpty())
+        }
+        val h = upcoming(todayJd).firstOrNull() ?: return null
+        return listOf(short(h.title), whenText(h.daysLeft), "${h.jd}", "")
+    }
+
     /** Năm âm dùng cho lời chúc: năm của ngày hôm sau (giao thừa chúc năm mới). */
     fun lunarYearNameFor(jd: Int): String = CanChiCalculator.year(LunarCalendar.jdToLunar(jd + 1).year).label
 

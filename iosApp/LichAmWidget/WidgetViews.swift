@@ -5,8 +5,16 @@ import LichAmCore
 // MARK: - Widget màn hình chính và màn khóa (SPEC-034, widget Android Tờ lịch / Hôm nay)
 //
 // Tệp này dùng chung cho widget và app (app hiện bản xem trước để chụp màn trên CI).
-// Tính ngay trong widget bằng lõi LichAmCore (không cần App Group): tờ lịch hôm nay theo đúng luật tờ lịch Home
+// Tính ngay trong widget bằng lõi LichAmCore: tờ lịch hôm nay theo đúng luật tờ lịch Home
 // (HomeSheets: mức ngày Hắc đạo tối đa "Tốt", giờ hoàng đạo theo giờ máy, âm lịch UTC+7).
+// Sự kiện của bạn (giỗ, sinh nhật) đọc từ App Group do app ghi; chưa có thì widget nêu ngày lễ gần nhất.
+
+/// Kho chung giữa app và widget (App Group).
+enum SharedStore {
+    static let group = "group.com.rvn.licham"
+    static let eventsKey = "events.raw"
+    static var defaults: UserDefaults? { UserDefaults(suiteName: group) }
+}
 
 struct DayEntry: TimelineEntry {
     let date: Date
@@ -45,10 +53,13 @@ struct WDay {
     let tet: Bool
     let ram: Bool
     let chip: String?
+    /// Dải sự kiện: [tên, khi nào, jd, id sự kiện hoặc ""] (HomeExtras.widgetEvent).
+    let event: [String]?
 
     init(_ e: DayEntry) {
+        event = HomeExtras.shared.widgetEvent(raw: SharedStore.defaults?.string(forKey: SharedStore.eventsKey), todayJd: e.jd)
         sheet = HomeSheets.shared.of(jd: e.jd, todayJd: e.jd, hour: e.hour)
-        let l = LunarCalendar.shared.jdToLunar(jd: e.jd)
+        let l = LunarCalendar.shared.jdToLunar(dayNumber: e.jd, timeZone: 7.0)
         lunarMonth = l.month
         lunarShort = "\(l.day)/\(l.month)\(l.isLeap ? " nhuận" : "") âm"
         tet = sheet.tetMode
@@ -166,7 +177,16 @@ struct SheetMedium: View {
                                 .background(Capsule().fill(h.strong ? LAColor.acc : LAColor.accContainer))
                         }
                     }
-                    Text(d.sheet.hoursNote).font(LAType.meta).foregroundColor(LAColor.ink2).lineLimit(1).minimumScaleFactor(0.8)
+                    if let ev = d.event {
+                        HStack(spacing: 5) {
+                            Circle().fill(ev[3].isEmpty ? LAColor.acc : LAColor.lunar).frame(width: 6, height: 6)
+                            (Text(ev[0]).foregroundColor(LAColor.ink) + Text(" · " + ev[1]).foregroundColor(LAColor.ink2))
+                                .font(LAType.metaStrong).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .accessibilityElement(children: .combine)
+                    } else {
+                        Text(d.sheet.hoursNote).font(LAType.meta).foregroundColor(LAColor.ink2).lineLimit(1).minimumScaleFactor(0.8)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -189,7 +209,7 @@ struct LichAmWidgetView: View {
                 ZStack {
                     AccessoryWidgetBackground()
                     VStack(spacing: -2) {
-                        Text("\(LunarCalendar.shared.jdToLunar(jd: entry.jd).day)").font(LAType.title)
+                        Text("\(LunarCalendar.shared.jdToLunar(dayNumber: entry.jd, timeZone: 7.0).day)").font(LAType.title)
                         Text("âm").font(LAType.chip)
                     }
                 }
@@ -206,6 +226,8 @@ struct LichAmWidgetView: View {
             }
         }
         .modifier(WBackground(paper: family == .systemSmall || family == .systemMedium))
+        // Chạm widget: có sự kiện của bạn (ô vừa) thì mở chi tiết sự kiện, còn lại mở Trang chủ.
+        .widgetURL(URL(string: family == .systemMedium && !(d.event?[3].isEmpty ?? true) ? "licham://event/\(d.event![3])" : "licham://today"))
     }
 }
 

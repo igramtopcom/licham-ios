@@ -454,7 +454,7 @@ struct ThayView: View {
     private func reminderCard(_ r: ThayReminder) -> some View {
         let done = chat.saved.contains(r.key)
         let s = LunarCalendar.shared.jdToDate(jd: r.jd)
-        let l = LunarCalendar.shared.jdToLunar(jd: r.jd)
+        let l = LunarCalendar.shared.jdToLunar(dayNumber: r.jd, timeZone: 7.0)
         let when = r.lunar ? "Ngày \(l.day)/\(l.month) âm lịch (\(s.day)/\(s.month)/\(s.year))" : "Ngày \(s.day)/\(s.month)/\(s.year) (âm \(l.day)/\(l.month))"
         return HStack(spacing: 12) {
             Image(systemName: "bell").font(.system(size: 18, weight: .semibold)).foregroundColor(r.lunar ? LAColor.lunar : LAColor.acc)

@@ -97,6 +97,9 @@ struct UtilitiesView: View {
                 else if code.hasPrefix("vk:") { VanKhanCategoryView(key: String(code.dropFirst(3))) }
                 else { PickDaysView(purpose: Purpose.companion.ofCode(code: code)) }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .openTool)) { n in
+                if let r = n.object as? String { path = [r] }
+            }
             .sheet(isPresented: $checking) {
                 CheckDaySheet(today: today) { jd in
                     checking = false

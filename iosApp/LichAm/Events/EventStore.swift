@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import UserNotifications
 import LichAmCore
 
@@ -15,6 +16,13 @@ final class EventStore: ObservableObject {
         events = UserEventsJson.shared.read(raw: d.string(forKey: key), today: AppZone.todayJd())
         // CI chụp màn: qa_events = "demo" nạp vài sự kiện mẫu (không lưu).
         if d.string(forKey: "qa_events") == "demo" { events = Self.demo() }
+        shareWithWidget()
+    }
+
+    /// Ghi danh sách cho widget (App Group) rồi xin widget vẽ lại: widget hiện giỗ, sinh nhật trong 30 ngày tới.
+    private func shareWithWidget() {
+        SharedStore.defaults?.set(UserEventsJson.shared.write(events: events), forKey: SharedStore.eventsKey)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func event(id: String) -> UserEvent? { events.first { $0.id == id } }
@@ -57,6 +65,7 @@ final class EventStore: ObservableObject {
     }
 
     private func persist() {
+        shareWithWidget()
         if d.string(forKey: "qa_events") == "demo" { return }
         d.set(UserEventsJson.shared.write(events: events), forKey: key)
     }

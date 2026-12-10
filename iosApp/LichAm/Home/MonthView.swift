@@ -213,7 +213,7 @@ struct MonthYearSheet: View {
                 }
                 HStack {
                     yearButton("chevron.left", "Năm trước") { year -= 1 }
-                    Text("Năm \(year)").font(LAType.emphasis).foregroundColor(LAColor.ink).frame(maxWidth: .infinity)
+                    Text("Năm \(String(year))").font(LAType.emphasis).foregroundColor(LAColor.ink).frame(maxWidth: .infinity)
                     yearButton("chevron.right", "Năm sau") { year += 1 }
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dts >= .xxxLarge ? 3 : 4), spacing: 8) {

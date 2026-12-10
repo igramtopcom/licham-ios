@@ -841,7 +841,7 @@ private struct CompassAgeForm: View {
                         Button { yearText = String(p.lunarYear); male = p.male; picked = p.name } label: {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(p.name).font(LAType.secondaryStrong).foregroundColor(on ? .white : LAColor.ink)
-                                Text("\(p.lunarYear) · \(p.male ? "Nam" : "Nữ")").font(LAType.label).foregroundColor(on ? Color.white.opacity(0.88) : LAColor.ink2)
+                                Text("\(String(p.lunarYear)) · \(p.male ? "Nam" : "Nữ")").font(LAType.label).foregroundColor(on ? Color.white.opacity(0.88) : LAColor.ink2)
                             }
                             .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 52)
                             .background(Capsule().fill(on ? PTC.fill : LAColor.paper))
@@ -868,7 +868,7 @@ private struct CompassAgeForm: View {
             DetailSegmented(options: ["Nam", "Nữ"], selected: Binding(get: { male == true ? 0 : male == false ? 1 : -1 }, set: { male = $0 == 0; picked = nil }))
             if let y = ly, let m = male {
                 let cp = PersonalFacts.shared.cungPhi(lunarYear: Int32(y), male: m)
-                (Text("Tuổi ") + Text("\(CompassUi.shared.yearLabel(year: Int32(y))) \(y)").font(LAType.bodyStrong)
+                (Text("Tuổi ") + Text("\(CompassUi.shared.yearLabel(year: Int32(y))) \(String(y))").font(LAType.bodyStrong)
                  + Text(" · cung ") + Text(cp.name).font(LAType.bodyStrong) + Text(" · \(cp.group)"))
                     .font(LAType.body).foregroundColor(LAColor.ink)
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading)
