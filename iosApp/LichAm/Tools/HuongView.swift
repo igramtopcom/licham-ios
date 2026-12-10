@@ -198,7 +198,7 @@ struct HuongView: View {
                 CheckCard(p: p, house: house) { d in prefs.house = d.map { HuongStore.House(dir: $0, deg: nil, jd: nil, time: nil) } }.qaAnchor("check")
                 FixCard(p: p, startOpen: house.map { !HuongModelKt.star(p: p, d: $0.dir).good } ?? false)
                 let others = ppl.filter { $0.id != p.id && !p.quick }
-                if !others.isEmpty { FamilyCard(p: p, others: others, host: host) { sel = $0.id } }
+                if !others.isEmpty { HuongFamilyCard(p: p, others: others, host: host) { sel = $0.id } }
             } else {
                 if room == .giuong { CoupleCard(p: p, people: ppl, host: host) }
                 HowCard(how: ui.how(p: q, room: room, host: owner, kitchen: kitchen, roomPick: ki(roomPick), houseDir: ki(houseDir)), room: room).qaAnchor("how")
@@ -263,7 +263,7 @@ private struct PersonForm: View {
             }
             if pick == "other" {
                 Text("Năm sinh âm lịch").font(LAType.bodyStrong).foregroundColor(LAColor.ink2)
-                YearInput(text: $yearText, placeholder: "VD: 1975")
+                HuongYearInput(text: $yearText, placeholder: "VD: 1975")
                 Text("Sinh tháng 1, tháng 2 dương lịch thì xem ngày sinh đã qua Tết chưa: chưa qua Tết thì lấy năm trước.")
                     .font(LAType.secondary).foregroundColor(LAColor.ink3)
                 Text("Giới tính").font(LAType.bodyStrong).foregroundColor(LAColor.ink2)
@@ -296,7 +296,7 @@ private struct PersonForm: View {
     }
 }
 
-private struct YearInput: View {
+private struct HuongYearInput: View {
     @Binding var text: String
     let placeholder: String
     var body: some View {
@@ -723,7 +723,7 @@ private struct FixCard: View {
     }
 }
 
-private struct FamilyCard: View {
+private struct HuongFamilyCard: View {
     let p: HPerson
     let others: [HPerson]
     let host: HPerson?
@@ -783,7 +783,7 @@ private struct PersonChips: View {
         }
         if other {
             let ly = Int(yearText).flatMap { (1900...2100).contains($0) ? $0 : nil }
-            YearInput(text: $yearText, placeholder: "Năm sinh âm lịch")
+            HuongYearInput(text: $yearText, placeholder: "Năm sinh âm lịch")
             DetailSegmented(options: ["Nam", "Nữ"], selected: $male)
             let ok = ly != nil && male >= 0
             OutlineAction(text: "Xem theo tuổi này") { if ok { other = false; onPick(HuongUi.shared.quick(year: Int32(ly!), male: male == 0)) } }
