@@ -3,7 +3,7 @@ import LichAmCore
 
 /// Tab Cá nhân (PersonalScreen Android), đợt đầu: thẻ bản mệnh (sơn theo mệnh ngũ hành, ấn con giáp, mệnh, cung phi, tuổi hợp),
 /// lối vào sự kiện và công cụ của bạn, cài đặt (giao diện, cỡ chữ, nhắc Rằm, Mùng 1, giờ nhắc), sao lưu, quyền riêng tư, góp ý.
-/// Gia đình (người thân, nhắc sinh nhật). Thẻ năm (Kim Lâu, Tam Tai, Thái Tuế) làm ở đợt sau.
+/// Gia đình (người thân, nhắc sinh nhật), thẻ năm (Kim Lâu, Hoang Ốc, Tam Tai, Thái Tuế, cả nhà đứng tên làm nhà).
 struct PersonalView: View {
     @ObservedObject private var profile = ProfileStore.shared
     @ObservedObject private var events = EventStore.shared
@@ -15,12 +15,28 @@ struct PersonalView: View {
     @State private var privacy = false
     @State private var path: [String] = []
     @State private var addingMember = false
+    @AppStorage("settings.showThay") private var showThay = true
+    @AppStorage("settings.vnTime") private var vnTime = false
+    @ObservedObject private var thayMemory = ThayMemoryStore.shared
+    @ObservedObject private var thayBook = ThayBookStore.shared
+    @State private var memoryOpen = false
+    @State private var bookOpen = false
+    @State private var widgetHelp = UserDefaults.standard.string(forKey: "qa_profile") == "widget"
+    @State private var yearInfo = UserDefaults.standard.string(forKey: "qa_profile") == "year"
+    @ObservedObject private var family = FamilyStore.shared
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let by = profile.birthYear { ProfileCard(year: by, onEdit: { editing = true }, onFact: { fact = $0 }) }
+                    if let by = profile.birthYear {
+                        ProfileCard(year: by, onEdit: { editing = true }, onFact: { fact = $0 })
+                        let ly = Self.lunarNow()
+                        YearCardView(y: PersonalYear.shared.selfCheck(birthYear: Int32(by), gender: Int32(profile.genderCode), family: family.members, lunarYear: ly)) { yearInfo = true }
+                        if let h = PersonalYear.shared.household(birthYear: Int32(by), gender: Int32(profile.genderCode), family: family.members, lunarYear: ly) {
+                            HouseholdLineView(text: h, lunarYear: Int(ly)) { path.append("tuvinam:\(ly)") }
+                        }
+                    }
                     else { guestCard }
                     FamilyCard { addingMember = true }
                     group("Của bạn") {
@@ -31,6 +47,9 @@ struct PersonalView: View {
                         }
                         link("arrow.left.arrow.right", "Đổi ngày âm dương", sub: "Ngày giỗ, sinh nhật âm các năm tới", route: "convert")
                         link("book.closed", "Văn khấn", sub: "Bài khấn đã ghim, thông tin người khấn", route: "vk", ink: LAColor.lunar)
+                    }
+                    group("Lịch trên màn hình chính") {
+                        row("rectangle.on.rectangle", "Thêm tờ lịch ra màn hình chính", sub: "Ngày âm, ngày tốt, giỗ sắp tới; cả màn hình khóa") { widgetHelp = true }
                     }
                     group("Cài đặt") {
                         menuRow("circle.lefthalf.filled", "Giao diện", value: Self.themes.first { $0.0 == theme }?.1 ?? "Theo máy") {
@@ -45,17 +64,46 @@ struct PersonalView: View {
                             icon("clock")
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("Giờ nhắc ngày lễ").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
-                                Text("Báo hôm trước, theo giờ trên máy").font(LAType.label).foregroundColor(LAColor.ink3)
+                                Text(AppZone.vnTime ? "Báo hôm trước, theo giờ Việt Nam" : "Báo hôm trước, theo giờ trên máy").font(LAType.label).foregroundColor(LAColor.ink3)
                             }
                             Spacer()
                             DatePicker("", selection: Binding(get: { reminders.atDate }, set: { reminders.setAt($0) }), displayedComponents: .hourAndMinute)
                                 .labelsHidden()
                         }
                         .padding(.vertical, 8).frame(minHeight: 52)
+                        if AppZone.abroad || vnTime {
+                            menuRow("globe.asia.australia", "Múi giờ", value: vnTime ? "Việt Nam" : "Ở đây") {
+                                Button { setVnTime(false) } label: { check("Giờ ở đây", !vnTime) }
+                                Button { setVnTime(true) } label: { check("Giờ Việt Nam", vnTime) }
+                            }
+                            Text(vnTime ? "Ngày hôm nay, giờ hoàng đạo, giờ nhắc theo giờ Việt Nam; giờ nhắc có thể báo vào ban đêm ở đây."
+                                 : "Ngày âm, giỗ, rằm, Tết luôn theo lịch Việt Nam; hôm nay, giờ hoàng đạo, giờ nhắc theo đồng hồ ở đây. Chọn giờ Việt Nam nếu chỉ đi xa ít ngày.")
+                                .font(LAType.label).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
+                        }
+                    }
+                    group("Thầy Lão Đại") {
+                        Toggle(isOn: $showThay) {
+                            HStack(spacing: 12) {
+                                icon("bubble.left.and.text.bubble.right")
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Nút Thầy ở màn tra cứu").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                                    Text("Chi tiết ngày, Xem ngày tốt, Tử vi…").font(LAType.label).foregroundColor(LAColor.ink3)
+                                }
+                            }
+                        }
+                        .tint(LAColor.accFill).padding(.vertical, 8).frame(minHeight: 52)
+                        Divider().overlay(LAColor.line2)
+                        row("bookmark", "Thầy ghi nhớ",
+                            sub: !thayMemory.on ? "Đang tắt · Thầy chỉ biết hồ sơ và ngày đang xem"
+                                : thayMemory.notes.isEmpty ? "Gia đình, sự kiện, điều bạn kể · lưu trên máy" : "Đang nhớ \(thayMemory.notes.count) điều · xem, xóa",
+                            value: thayMemory.on ? nil : "Tắt") { memoryOpen = true }
+                        Divider().overlay(LAColor.line2)
+                        row("doc.text", "Sổ lời Thầy",
+                            sub: thayBook.entries.isEmpty ? "Lời Thầy đã lưu · xem lại không cần mạng" : "\(thayBook.entries.count) lời đã lưu · theo người, theo việc") { bookOpen = true }
                     }
                     group("Dữ liệu") {
                         NavigationLink(value: "data") {
-                            rowLabel("externaldrive", "Sao lưu & chuyển máy", sub: "Mang hồ sơ, sự kiện sang máy mới, iPhone hay Android")
+                            rowLabel("externaldrive", "Sao lưu & chuyển máy", sub: "Mang hồ sơ, gia đình, sự kiện, lời Thầy sang máy mới, iPhone hay Android")
                         }
                         .buttonStyle(.plain)
                     }
@@ -81,11 +129,24 @@ struct PersonalView: View {
                 else if r == "data" { DataView() }
                 else if r.hasPrefix("member:") { MemberDetailView(id: String(r.dropFirst(7))) }
                 else if r.hasPrefix("day:"), let jd = Int32(r.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
+                else if r.hasPrefix("tuvinam:") { TuViNamView(year: Int(r.dropFirst(8))) }
+                else if r == "house-days" { PickDaysView(purpose: Purpose.companion.ofCode(code: "DONG_THO")) }
             }
         }
         .sheet(isPresented: $editing) { EditProfileSheet() }
         .sheet(isPresented: $privacy) { PrivacySheet() }
         .sheet(isPresented: $addingMember) { MemberSheet(initial: nil) }
+        .sheet(isPresented: $memoryOpen) { ThayMemorySheet().presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $bookOpen) { ThayBookView() }
+        .sheet(isPresented: $widgetHelp) { WidgetHelpSheet() }
+        .sheet(isPresented: $yearInfo) {
+            if let by = profile.birthYear {
+                YearInfoSheet(birthYear: by, gender: profile.genderCode, family: family.members, lunarYear: Self.lunarNow()) {
+                    yearInfo = false
+                    path.append("house-days")
+                }
+            }
+        }
         .alert(fact.map { ProfileFacts.shared.infoTitle(key: $0, year: Int32(profile.birthYear ?? 0), gender: Int32(profile.genderCode)) } ?? "",
                isPresented: Binding(get: { fact != nil }, set: { if !$0 { fact = nil } })) {
             Button("Đã hiểu", role: .cancel) { fact = nil }
@@ -102,6 +163,20 @@ struct PersonalView: View {
             }
         }
     }
+
+    /// Đổi múi giờ: hẹn lại mọi nhắc theo giờ mới.
+    private func setVnTime(_ v: Bool) {
+        guard v != vnTime else { return }
+        vnTime = v
+        EventStore.shared.sync()
+        HolidayReminderStore.shared.sync()
+        TetBookStore.shared.sync()
+        if GQStore.shared.remind { GQStore.shared.syncReminders() }
+        NotificationCenter.default.post(name: .zoneChanged, object: nil)
+    }
+
+    /// Năm âm lịch hiện tại (thẻ năm xét năm đang sống, không theo năm mặc định của Tử vi năm).
+    static func lunarNow() -> Int32 { LunarCalendar.shared.jdToLunar(dayNumber: AppZone.todayJd(), timeZone: 7.0).year }
 
     static let themes = [("system", "Theo máy"), ("light", "Sáng"), ("dark", "Tối")]
     static let sizes = [("system", "Theo máy"), ("large", "Lớn hơn"), ("xlarge", "Rất lớn")]
@@ -198,6 +273,8 @@ struct PersonalView: View {
 extension Notification.Name {
     /// Đổi tab chính (object: số tab).
     static let openTab = Notification.Name("lichAm.openTab")
+    /// Đổi Múi giờ ở Cá nhân: Trang chủ tính lại "hôm nay".
+    static let zoneChanged = Notification.Name("lichAm.zoneChanged")
 }
 
 // MARK: - Thẻ bản mệnh
@@ -390,6 +467,181 @@ private struct PrivacySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Đã hiểu") { dismiss() } } }
             .tint(LAColor.acc)
+        }
+    }
+}
+
+// MARK: - Lịch trên màn hình chính (WidgetSection Android)
+
+/// iPhone không cho app tự đặt tiện ích: hướng dẫn ba bước cho màn hình chính và màn hình khóa, kèm cỡ tiện ích.
+private struct WidgetHelpSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    private let home = [
+        "Về màn hình chính, chạm và giữ vào một chỗ trống đến khi các biểu tượng rung.",
+        "Chạm Sửa ở góc trên bên trái, chọn Thêm tiện ích.",
+        "Kéo tìm Lịch Âm trong danh sách, chọn cỡ nhỏ hay vừa rồi chạm Thêm tiện ích.",
+    ]
+    private let lock = [
+        "Chạm và giữ màn hình khóa, chọn Tùy chỉnh rồi Màn hình khóa.",
+        "Chạm ô tiện ích dưới đồng hồ (hay dòng chữ trên đồng hồ).",
+        "Chọn Lịch Âm: ô tròn, ô chữ nhật hay một dòng ngày âm.",
+    ]
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Tờ lịch hôm nay có hai cỡ: nhỏ (ngày dương, ngày âm, ngày tốt) và vừa (thêm giờ tốt, giỗ, sinh nhật sắp tới). Tờ lịch tự đổi sang ngày mới lúc nửa đêm.")
+                        .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                    steps("Màn hình chính", home)
+                    steps("Màn hình khóa", lock)
+                    Text("Chạm vào tờ lịch để mở Lịch Âm ở ngày hôm nay; ô vừa có giỗ, sinh nhật thì mở thẳng sự kiện đó.").font(LAType.label).foregroundColor(LAColor.ink3)
+                }
+                .padding(20)
+            }
+            .background(LAColor.bg.ignoresSafeArea())
+            .navigationTitle("Lịch trên màn hình chính").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() } } }
+        }
+    }
+
+    private func steps(_ title: String, _ list: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(LAType.bodyStrong).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+            ForEach(Array(list.enumerated()), id: \.offset) { i, t in
+                HStack(alignment: .top, spacing: 10) {
+                    Text("\(i + 1)").font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
+                        .frame(width: 28, height: 28).background(Circle().fill(LAColor.accContainer))
+                    Text(t).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(LAColor.paper))
+    }
+}
+
+// MARK: - Thẻ năm (YearCard Android)
+
+/// Thẻ năm: tuổi mụ, Kim Lâu / Hoang Ốc / Tam Tai / Thái Tuế mỗi thứ một dòng có chấm màu, lời khuyên ngắn, chạm xem chi tiết.
+/// Lời dịu: điều cần lưu ý chấm vàng đất (không báo động), thuận chấm xanh, trẻ nhỏ chấm xám.
+private struct YearCardView: View {
+    let y: PersonalYear.Check
+    let onOpen: () -> Void
+    @Environment(\.dynamicTypeSize) private var dts
+
+    private static let heed = LAColor.dyn(0xA86A1E, 0xD9A55A)
+
+    private func dot(_ tone: Int32) -> Color { tone == 1 ? Self.heed : tone == 2 ? LAColor.hac : LAColor.scoreGood }
+
+    var body: some View {
+        Button(action: onOpen) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(PersonalYear.shared.eyebrow(y: y)).font(LAType.labelStrong).foregroundColor(LAColor.lunar)
+                ForEach(Array(PersonalYear.shared.rows(y: y).enumerated()), id: \.offset) { _, r in
+                    let value = HStack(spacing: 10) {
+                        Circle().fill(dot(r.tone)).frame(width: 10, height: 10)
+                        (Text(r.verdict).bold() + Text(r.note.map { " · \($0)" } ?? "").foregroundColor(LAColor.ink3))
+                            .font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if dts.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 2) { Text(r.label).font(LAType.label).foregroundColor(LAColor.ink2); value }
+                    } else {
+                        HStack(spacing: 10) {
+                            Text(r.label).font(LAType.label).foregroundColor(LAColor.ink2).lineLimit(1).frame(width: 84, alignment: .leading)
+                            value
+                        }
+                        .frame(minHeight: 28)
+                    }
+                }
+                Text(PersonalYear.shared.cardAdvice(y: y)).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 2) {
+                    Text("Xem chi tiết năm").font(LAType.secondaryStrong)
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundColor(LAColor.acc)
+            }
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LAColor.gold.opacity(0.10)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(LAColor.gold.opacity(0.5), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Khối "Cả nhà đứng tên làm nhà": ai đứng tên được, ai chưa nên, năm sớm nhất; lối sang Tử vi năm đúng năm đang xét.
+private struct HouseholdLineView: View {
+    let text: String
+    let lunarYear: Int
+    let onOpen: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Cả nhà đứng tên làm nhà").font(LAType.labelStrong).foregroundColor(LAColor.ink2).accessibilityAddTraits(.isHeader)
+            Text(text).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+            Button(action: onOpen) {
+                HStack {
+                    Text("Xem kỹ từng người ở Tử vi năm \(String(lunarYear))").font(LAType.secondaryStrong)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundColor(LAColor.acc).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LAColor.paper2))
+    }
+}
+
+/// Hộp chi tiết năm: Kim Lâu, Hoang Ốc, Tam Tai, Thái Tuế, rồi các ý Cưới hỏi, Làm nhà, Tuổi mượn, Năm sớm nhất; nút xem ngày làm nhà.
+private struct YearInfoSheet: View {
+    let birthYear: Int
+    let gender: Int
+    let family: [FamilyMember]
+    let lunarYear: Int32
+    let onHouseDays: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let py = PersonalYear.shared
+        let y = py.selfCheck(birthYear: Int32(birthYear), gender: Int32(gender), family: family, lunarYear: lunarYear)
+        let lead: String? = py.household(birthYear: Int32(birthYear), gender: Int32(gender), family: family, lunarYear: lunarYear) != nil ? "Riêng bạn" : nil
+        let home = py.detailFor(birthYear: Int32(birthYear), gender: Int32(gender), family: family, lunarYear: lunarYear)
+        let items = py.infoItems(y: y, lead: lead, home: home)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    para("Kim Lâu", py.kimLauPara(y: y))
+                    if !py.hoangOcPara(y: y).isEmpty { para("Hoang Ốc", py.hoangOcPara(y: y)) }
+                    para("Tam Tai", py.tamTaiPara(y: y))
+                    para("Thái Tuế", py.thaiTuePara(y: y, items: items))
+                    if items.isEmpty {
+                        Text(py.advicePara(y: y, lead: lead)).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        ForEach(Array(items.enumerated()), id: \.offset) { _, it in para(it.title, it.body, strong: true) }
+                    }
+                    if !y.child {
+                        Button(action: onHouseDays) {
+                            Text(py.action(y: y)).font(LAType.secondaryStrong).foregroundColor(.white)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .background(Capsule().fill(LAColor.accFill))
+                        }
+                        .buttonStyle(.plain).padding(.top, 4)
+                    }
+                }
+                .padding(20)
+            }
+            .background(LAColor.paper.ignoresSafeArea())
+            .navigationTitle(py.title(y: y)).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func para(_ title: String, _ body: String, strong: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+            Text(body).font(LAType.secondary).foregroundColor(strong ? LAColor.ink : LAColor.ink2).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

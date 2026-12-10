@@ -167,6 +167,10 @@ xshot convert-dark dark large 2026-12-09 10 -qa_tab 2 -qa_convert l
 xshot huong-form light large 2026-12-09 10 -qa_tab 2 -qa_huong nha
 xshot huong-nha light large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1990 -qa_gender m -qa_family demo
 xshot huong-nha-check light large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1990 -qa_gender m -qa_family demo -qa_house 2 -qa_huong_at check
+xshot huong-plan light large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1990 -qa_gender m -qa_family demo -qa_house 2 -qa_plan demo -qa_huong_at plan
+xshot huong-plan-dark dark large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1990 -qa_gender m -qa_family demo -qa_house 2 -qa_plan demo -qa_huong_at plan
+xshot huong-fam light large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1990 -qa_gender m -qa_family demo -qa_huong_fam setup
+xshot huong-fam-result light large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1990 -qa_gender m -qa_family demo -qa_huong_fam result
 xshot huong-nha-dark dark large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1985 -qa_gender f -qa_house 0
 xshot huong-nha-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1990 -qa_gender m
 xshot huong-giuong-lock light large 2026-12-09 10 -qa_tab 2 -qa_huong giuong -qa_birth 1990 -qa_gender m -qa_family demo
@@ -200,6 +204,7 @@ xshot sotet-don light large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -
 xshot sotet-chap light large 2027-01-30 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -tetbook.done.2027 '(tao,taomo,baosai)' -qa_sotet_at s0
 xshot sotet-tet dark large 2027-02-07 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -tetbook.done.2027 '(tao,taomo,baosai,banhchung,tatnien,giaothua,mung1)'
 xshot sotet-an dark large 2027-02-07 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -qa_sotet_at s1
+xshot sotet-abroad light large 2027-02-05 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -qa_abroad 1 -tetbook.done.2027 '(tao,taomo,baosai,banhchung,tatnien)'
 xshot sotet-hidden light large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -tetbook.hidden.2027 '(mohang,thantai)' -qa_sotet_at hidden
 xshot sotet-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m
 xshot gq-rut light large 2026-12-09 10 -qa_tab 2 -qa_gq 1 -qa_gq_method 0 -qa_garden 3
@@ -229,6 +234,8 @@ xshot ts-input light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_family demo
 xshot ts-free light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990"
 xshot ts-full light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus
 xshot ts-pair dark large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_ts_pair "Trần Thị Lan|2|9|1992|thuong"
+xshot ts-report light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus -qa_share_card report
+xshot ts-pair-report light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_ts_pair "Trần Thị Lan|2|9|1992|thuong" -qa_plus plus -qa_share_card report
 xshot ts-pair-full light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_ts_pair "Trần Thị Lan|2|9|1992|thuong" -qa_plus plus
 xshot ts-card light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_share_card "Gửi kết quả"
 xshot ts-pair-card light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_ts_pair "Trần Thị Lan|2|9|1992|thuong" -qa_share_card "Gửi ảnh"
@@ -336,4 +343,7 @@ xshot personal light large 2026-12-09 10 -qa_tab 3 -qa_birth 1990 -qa_events dem
 xshot personal-dark dark large 2026-12-09 10 -qa_tab 3 -qa_birth 1966
 xshot personal-edit light large 2026-12-09 10 -qa_tab 3 -qa_profile edit
 xshot personal-data light large 2026-12-09 10 -qa_tab 3 -qa_profile data -qa_events demo
+xshot personal-widget light large 2026-12-09 10 -qa_tab 3 -qa_profile widget
+xshot personal-year light large 2026-12-09 10 -qa_tab 3 -qa_birth 1990 -qa_gender m -qa_profile year
+xshot personal-yearcard light large 2026-12-09 10 -qa_tab 3 -qa_birth 1990 -qa_gender m
 xshot personal-member light large 2026-12-09 10 -qa_tab 3 -qa_profile member

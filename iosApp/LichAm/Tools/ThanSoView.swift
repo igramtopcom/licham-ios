@@ -356,6 +356,12 @@ private struct TSResult: View {
                 TSExtra(r: r)
                 TSChart(r: r).id("ts-chart")
                 pinCard(r).id("ts-pin")
+                // TS5: ảnh dài của bản đầy đủ (bản miễn phí không có nút này).
+                ThanSoReportButton(sub: "Một ảnh dài: các số chính, biểu đồ ngày sinh, chân dung, năm \(String(chapterYear)) theo quý. Lưu vào máy hoặc gửi Zalo.",
+                                   text: "Báo cáo thần số học · \(p.name.trimmingCharacters(in: .whitespaces))\nLịch Âm · thần số học để tham khảo",
+                                   key: "\(p.id)-\(chapterYear)") { lv in
+                    ThanSoReportIos.shared.person(name: p.name, d: Int32(p.d), m: Int32(p.m), y: Int32(p.y), r: r, year: Int32(chapterYear), level: lv)
+                }
             } else {
                 PlusInvite(title: "Xem đầy đủ thần số học", text: ui.offerBody(who: p.short, year: Int32(year), nextYear: Int32(nextYear)),
                            items: ui.offerItems(who: p.short, year: Int32(year), nextYear: Int32(nextYear))) { plusSoon = true }
@@ -864,6 +870,13 @@ private struct TSPairView: View {
                 }
                 pairChart(ui.composite(ra: ra, na: na, rb: rb, nb: nb, kind: kind), na, nb)
                 pairYearCard(na, nb, kind, thisYear: year, thisMonth: month)
+                ThanSoReportButton(sub: "Một ảnh dài: bốn số của hai người, biểu đồ ghép, năm \(String(pairYear)) theo quý. Lưu vào máy hoặc gửi Zalo.",
+                                   text: "Hợp đôi thần số học · \(na) và \(nb)\nLịch Âm · thần số học để tham khảo",
+                                   key: "\(a.id)-\(b.id)-\(pairYear)-\(kind?.name ?? "")") { lv in
+                    ThanSoReportIos.shared.pair(a: ThanSoReport.Side(name: a.name, d: Int32(a.d), m: Int32(a.m), y: Int32(a.y), r: ra), na: na,
+                                                b: ThanSoReport.Side(name: b.name, d: Int32(b.d), m: Int32(b.m), y: Int32(b.y), r: rb), nb: nb,
+                                                year: Int32(pairYear), thisYear: Int32(year), level: lv, kind: kind)
+                }
                 if let k = kind {
                     ZCard(gap: 10) {
                         Text(k.heading).font(LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)

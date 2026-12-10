@@ -86,7 +86,8 @@ final class GQStore {
                 let s = LunarCalendar.shared.jdToDate(jd: jd)
                 var dc = DateComponents()
                 dc.year = Int(s.year); dc.month = Int(s.month); dc.day = Int(s.day); dc.hour = at / 60; dc.minute = at % 60
-                guard let when = Calendar.current.date(from: dc), when > now else { continue }
+                dc.timeZone = AppZone.zone
+                guard let when = AppZone.calendar.date(from: dc), when > now else { continue }
                 let content = UNMutableNotificationContent()
                 content.title = "Quẻ đầu ngày"
                 content.body = GieoQueUi.shared.remindText(jd: jd)

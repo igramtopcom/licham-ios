@@ -11,6 +11,14 @@ import LichAmCore
 /// - Hủy nhắc cũ của flutter_local_notifications (mã số thuần), bản mới tự hẹn lại.
 /// KHÔNG xóa tệp nào của bản cũ.
 enum LegacyMigration {
+    /// Ngày giờ máy (ms) thành yyyymmdd theo lịch máy (bản cũ lưu ngày theo giờ máy).
+    private static func ymd(_ ms: KotlinLong) -> KotlinInt {
+        let date = Date(timeIntervalSince1970: Double(ms.int64Value) / 1000)
+        let c: DateComponents = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        let y: Int = c.year ?? 2000, m: Int = c.month ?? 1, dd: Int = c.day ?? 1
+        return KotlinInt(int: Int32(y * 10000 + m * 100 + dd))
+    }
+
     static func run() {
         let d = UserDefaults.standard
         if d.bool(forKey: "migration.v2") || d.string(forKey: "qa_date") != nil { return }
@@ -22,10 +30,7 @@ enum LegacyMigration {
         if let url = docs?.appendingPathComponent("events_box_v1.hive"), let data = try? Data(contentsOf: url), !data.isEmpty {
             let bytes = KotlinByteArray(size: Int32(data.count))
             for (i, b) in data.enumerated() { bytes.set(index: Int32(i), value: Int8(bitPattern: b)) }
-            let r = LegacyIos.shared.events(hive: bytes, categoriesJson: d.string(forKey: "flutter.event_categories_v2")) { ms in
-                let c = Calendar.current.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(ms.int64Value) / 1000))
-                return KotlinInt(int: Int32((c.year ?? 2000) * 10000 + (c.month ?? 1) * 100 + (c.day ?? 1)))
-            }
+            let r = LegacyIos.shared.events(hive: bytes, categoriesJson: d.string(forKey: "flutter.event_categories_v2"), localYmd: Self.ymd)
             let added = EventStore.shared.addMissing(r.events)
             report.append("\(added) sự kiện (trùng \(r.duplicates), đổi kiểu lặp \(r.lossy), bỏ qua \(r.skipped))")
         }

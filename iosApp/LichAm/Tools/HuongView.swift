@@ -43,12 +43,25 @@ final class HuongPrefs: ObservableObject {
     @Published var house: HuongStore.House? { didSet { set(HuongStore.shared.houseJson(h: house), "huong.house") } }
     @Published var family: HuongStore.Family { didSet { saveFamily() } }
     @Published var owner: String? { didSet { set(owner, "huong.owner") } }
+    /// Sơ đồ 9 ô: cửa chính, bếp, phòng ngủ, bàn thờ, bàn làm việc đã đánh dấu (cùng JSON với Android).
+    @Published var marks: [HuongStore.Mark] { didSet { set(marks.isEmpty ? nil : HuongStore.shared.marksJson(m: marks), "huong.marks") } }
     var spots: [String: HuongStore.Spot] { HuongStore.shared.spotsOf(raw: d.string(forKey: "huong.spots")) }
+
+    /// Lưu số đo tại chỗ của một việc ("bep"…) từ la bàn; nil là xóa.
+    func setSpot(_ code: String, _ s: HuongStore.Spot?) {
+        objectWillChange.send()
+        let m = HuongStore.shared.withSpot(m: spots, room: code, spot: s)
+        if m.isEmpty { d.removeObject(forKey: "huong.spots") } else { d.set(HuongStore.shared.spotsJson(m: m), forKey: "huong.spots") }
+    }
 
     private init() {
         house = HuongStore.shared.houseOf(raw: d.string(forKey: "huong.house"))
         family = HuongStore.shared.familyOf(live: d.string(forKey: "huong.live"), host: d.string(forKey: "huong.host"), cook: d.string(forKey: "huong.cook"))
         owner = d.string(forKey: "huong.owner")
+        marks = HuongStore.shared.marksOf(raw: d.string(forKey: "huong.marks"))
+        if d.string(forKey: "qa_plan") == "demo" && marks.isEmpty {
+            marks = [HuongStore.Mark(kind: "bep", cell: 0, who: nil), HuongStore.Mark(kind: "ngu", cell: 2, who: "me"), HuongStore.Mark(kind: "tho", cell: 1, who: nil)]
+        }
         // CI chụp màn: qa_house = số hướng (0 Bắc … 7 Tây Bắc).
         if let q = d.string(forKey: "qa_house").flatMap({ Int($0) }), (0...7).contains(q) { house = HuongStore.House(dir: Int32(q), deg: nil, jd: nil, time: nil) }
     }
@@ -82,6 +95,8 @@ struct HuongView: View {
     @State private var ask: UnlockAsk?
     @State private var plusSoon = false
     @State private var started = false
+    /// Chế độ cả nhà: "setup" (ai sống cùng, chủ nhà, người nấu), "result" (gợi ý từng việc); nil là xem một người.
+    @State private var fam: String? = UserDefaults.standard.string(forKey: "qa_huong_fam")
 
     init(roomCode: String) {
         _room = State(initialValue: HuongUi.shared.ROOMS.first { $0.code == roomCode } ?? .nha)
@@ -98,8 +113,18 @@ struct HuongView: View {
             header(person: person)
             ScrollViewReader { proxy in ScrollView {
                 VStack(spacing: 14) {
-                    if form || person == nil {
-                        PersonForm(people: ppl, current: person) { p in
+                    if fam == "setup" {
+                        HuongFamilySetup(people: ppl, missing: missing, saved: prefs.family) { f in
+                            prefs.family = f; sel = nil; cookSel = nil; fam = "result"
+                        }
+                    } else if fam == "result" {
+                        HuongFamilyResult(v: famView(ppl), missing: missing, house: prefs.house, onSetup: { fam = "setup" }, onPlus: { plusSoon = true }) { row in
+                            // Dòng bếp mở theo người nấu nhưng người xem chính vẫn là chủ nhà.
+                            if row.room == .bep { cookSel = row.open.id; sel = famView(ppl).host?.id ?? row.open.id } else { sel = row.open.id }
+                            room = row.room; cell = nil; form = false; fam = nil
+                        }
+                    } else if form || person == nil {
+                        PersonForm(people: ppl, current: person, canFamily: ppl.count >= 2, onFamily: { form = false; openFamily(ppl) }) { p in
                             sel = p.id; prefs.owner = p.id; form = false; deskSel = nil
                         }
                     } else if let p = person {
@@ -117,7 +142,7 @@ struct HuongView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo("qa-" + at, anchor: .top) }
                 }
             } }
-            .id((form ? "f" : "o") + (sel ?? ""))
+            .id((fam ?? "") + (form ? "f" : "o") + (sel ?? ""))
         }
         .background(LAColor.bg.ignoresSafeArea())
         .environment(\.tone, HubTone.phongThuy.tone)
@@ -127,9 +152,22 @@ struct HuongView: View {
         .unlockAlerts($ask, plusSoon: $plusSoon)
     }
 
+    private func famView(_ ppl: [HPerson]) -> FamilyView {
+        HuongUi.shared.family(people: ppl, live: prefs.family.live.map { $0.sorted().joined(separator: ",") }, host: prefs.family.host, cook: prefs.family.cook)
+    }
+
+    /// Người thân chưa có giới tính: chưa tính được cung phi.
+    private var missing: [FamilyMember] { familyStore.members.filter { $0.gender < 0 && $0.year > 0 } }
+
+    private func openFamily(_ ppl: [HPerson]) {
+        let v = famView(ppl)
+        fam = (v.host == nil || v.live.count < 2) ? "setup" : "result"
+    }
+
     private func start(_ ppl: [HPerson]) {
         guard !started else { return }
         started = true
+        if fam == "result" { openFamily(ppl) }
         if ppl.contains(where: { $0.id == "me" }) { sel = "me" }
         else if let o = HuongUi.shared.resolve(people: ppl, id: prefs.owner) { sel = o.id }
         else { form = true }
@@ -138,9 +176,10 @@ struct HuongView: View {
     private func header(person: HPerson?) -> some View {
         HStack(spacing: 4) {
             roundButton("chevron.left", "Quay lại") {
-                if form && person != nil { form = false } else { dismiss() }
+                if fam != nil { fam = nil; if person == nil { form = true } }
+                else if form && person != nil { form = false } else { dismiss() }
             }
-            Text(form || person == nil ? "Xem hướng cho ai" : "Xem hướng hợp tuổi")
+            Text(fam == "setup" ? "Ai sống trong nhà này" : fam == "result" ? "Hướng cho cả nhà" : form || person == nil ? "Xem hướng cho ai" : "Xem hướng hợp tuổi")
                 .font(LAType.emphasis).foregroundColor(LAColor.ink).lineLimit(1)
                 .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
             roundButton("info.circle", "Cách xem") { info = true }
@@ -205,8 +244,15 @@ struct HuongView: View {
             if room == .nha {
                 CheckCard(p: p, house: house) { d in prefs.house = d.map { HuongStore.House(dir: $0, deg: nil, jd: nil, time: nil) } }.qaAnchor("check")
                 FixCard(p: p, startOpen: house.map { !HuongModelKt.star(p: p, d: $0.dir).good } ?? false)
+                HousePlanCard(host: owner, people: famView.live, cook: cook, house: house) { r in
+                    let it = Premium.item(.huong, r.name)
+                    if premium.canTry(it, .huong) { ask = UnlockAsk(trial: .huong, item: it, what: "hướng \(ui.noun(r: r))") } else { plusSoon = true }
+                }
+                .qaAnchor("plan")
                 let others = ppl.filter { $0.id != p.id && !p.quick }
-                if !others.isEmpty { HuongFamilyCard(p: p, others: others, host: host) { sel = $0.id } }
+                if !others.isEmpty {
+                    HuongFamilyCard(p: p, others: others, host: host, onPerson: { sel = $0.id }, onSetup: { fam = "setup" }, onFamily: { openFamily(ppl) })
+                }
             } else {
                 if room == .giuong { CoupleCard(p: p, people: ppl, host: host) }
                 HowCard(how: ui.how(p: q, room: room, host: owner, kitchen: kitchen, roomPick: ki(roomPick), houseDir: ki(houseDir)), room: room).qaAnchor("how")
@@ -257,6 +303,8 @@ private extension View {
 private struct PersonForm: View {
     let people: [HPerson]
     let current: HPerson?
+    var canFamily = false
+    var onFamily: () -> Void = {}
     let onDone: (HPerson) -> Void
     @State private var pick: String = ""
     @State private var yearText = ""
@@ -271,6 +319,7 @@ private struct PersonForm: View {
                 ForEach(people, id: \.id) { p in
                     Chip2(title: p.title, sub: "\(p.year) · \(p.male ? "Nam" : "Nữ")", on: pick == p.id) { pick = p.id }
                 }
+                if canFamily { Chip2(title: "Cả nhà", sub: "nhiều người", on: pick == "fam") { pick = "fam" } }
                 Chip2(title: "Tuổi khác", sub: nil, on: pick == "other", dashed: true) { pick = "other" }
             }
             if pick == "other" {
@@ -281,7 +330,10 @@ private struct PersonForm: View {
                 Text("Giới tính").font(LAType.bodyStrong).foregroundColor(LAColor.ink2)
                 DetailSegmented(options: ["Nam", "Nữ"], selected: $male)
             }
-            if let c = chosen {
+            if pick == "fam" {
+                Text("Chọn người sống cùng nhà, chủ nhà và người nấu chính; mỗi việc trong nhà xem theo đúng người dùng việc đó.")
+                    .font(LAType.secondary).foregroundColor(LAColor.ink2)
+            } else if let c = chosen {
                 md(HuongUi.shared.formInfo(p: c)).foregroundColor(LAColor.ink)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                     .background(RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2))
@@ -297,11 +349,12 @@ private struct PersonForm: View {
             }
         }
         VStack(alignment: .leading, spacing: 10) {
-            Button { if let c = chosen { onDone(c) } } label: {
-                Text("Xem hướng hợp tuổi").font(LAType.bodyStrong).foregroundColor(.white)
+            let canGo = pick == "fam" || chosen != nil
+            Button { if pick == "fam" { onFamily() } else if let c = chosen { onDone(c) } } label: {
+                Text(pick == "fam" ? "Xem hướng cho cả nhà" : "Xem hướng hợp tuổi").font(LAType.bodyStrong).foregroundColor(.white)
                     .frame(maxWidth: .infinity, minHeight: 52).background(Capsule().fill(PT.accFill))
             }
-            .buttonStyle(.plain).opacity(chosen == nil ? 0.5 : 1).disabled(chosen == nil)
+            .buttonStyle(.plain).opacity(canGo ? 1 : 0.5).disabled(!canGo)
             Text("Tính theo Bát Trạch, dựa vào năm sinh âm lịch và giới tính. Mỗi tuổi có 4 hướng tốt và 4 hướng chưa hợp.")
                 .font(LAType.secondary).foregroundColor(LAColor.ink3)
         }
@@ -742,12 +795,18 @@ private struct HuongFamilyCard: View {
     let others: [HPerson]
     let host: HPerson?
     let onPerson: (HPerson) -> Void
+    let onSetup: () -> Void
+    let onFamily: () -> Void
     var body: some View {
         let best = HuongHopTuoi.shared.best(cung: p.kua, room: .nha).first?.int32Value ?? 0
         VStack(alignment: .leading, spacing: 8) {
             SectionTitle(text: "Người trong nhà với hướng \(HuongModelKt.DIRS[Int(best)])")
-            (Text("Chủ nhà: ").font(LAType.body) + Text(host?.title ?? "chưa chọn").font(LAType.bodyStrong)).foregroundColor(LAColor.ink)
-                .frame(minHeight: 40)
+            HStack {
+                (Text("Chủ nhà: ").font(LAType.body) + Text(host?.title ?? "chưa chọn").font(LAType.bodyStrong)).foregroundColor(LAColor.ink)
+                Spacer()
+                SmallPill(text: host == nil ? "Chọn chủ nhà" : "Đổi chủ nhà", action: onSetup)
+            }
+            .frame(minHeight: 40)
             ForEach(others, id: \.id) { o in
                 let s = HuongModelKt.star(p: o, d: best)
                 Button { onPerson(o) } label: {
@@ -772,8 +831,238 @@ private struct HuongFamilyCard: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2))
             }
             Text("Chạm vào một người để xem hướng theo tuổi người đó.").font(LAType.secondary).foregroundColor(LAColor.ink3)
+            OutlineAction(text: "Xem hướng cho cả nhà", icon: "house", action: onFamily)
         }
         .card()
+    }
+}
+
+// MARK: - cả nhà (FamilySetup, FamilyResult Android)
+
+private func relLabel(_ code: String?) -> String? { code.map { Family.shared.relation(code: $0).label } }
+
+/// Ai sống trong nhà này, chủ nhà, người nấu chính.
+private struct HuongFamilySetup: View {
+    let people: [HPerson]
+    let missing: [FamilyMember]
+    let saved: HuongStore.Family
+    let onDone: (HuongStore.Family) -> Void
+    @State private var live: [String] = []
+    @State private var host: String?
+    @State private var cook: String?
+    @State private var ready = false
+
+    var body: some View {
+        let livePeople = people.filter { live.contains($0.id) }
+        let hostOk = livePeople.contains { $0.id == host }
+        let cookPicked = cook.flatMap { id in livePeople.contains { $0.id == id } ? id : nil }
+        let cookDefault = HuongUi.shared.family(people: people, live: live.joined(separator: ","), host: host, cook: cook).cook?.id
+        VStack(alignment: .leading, spacing: 0) {
+            SectionTitle(text: "Ai sống trong nhà này?")
+            Text("Lấy từ hồ sơ người thân. Người ở xa không tính.").font(LAType.secondary).foregroundColor(LAColor.ink3).padding(.top, 2).padding(.bottom, 6)
+            ForEach(people, id: \.id) { p in
+                let on = live.contains(p.id)
+                Button { if on { live.removeAll { $0 == p.id } } else { live.append(p.id) } } label: {
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 7).fill(on ? LAColor.accFill : LAColor.paper)
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(on ? LAColor.accFill : LAColor.control, lineWidth: 2))
+                            .overlay(Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundColor(.white).opacity(on ? 1 : 0))
+                            .frame(width: 26, height: 26)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(p.title + (relLabel(p.relation).flatMap { $0 != p.title ? " · \($0)" : nil } ?? ""))
+                                .font(LAType.bodyStrong).foregroundColor(on ? LAColor.ink : LAColor.ink2)
+                            Text("\(p.canChi) · \(p.male ? "Nam" : "Nữ") · cung \(p.kua) · \(p.dong ? "Đông" : "Tây")").font(LAType.label).foregroundColor(LAColor.ink3)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 6).frame(minHeight: 60).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+            ForEach(missing, id: \.id) { m in
+                let rl = Family.shared.relation(code: m.relation).label
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 7).stroke(LAColor.line, lineWidth: 2).frame(width: 26, height: 26)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text((m.name.isEmpty ? rl : m.name) + (!m.name.isEmpty && m.name != rl ? " · \(rl)" : "")).font(LAType.bodyStrong).foregroundColor(LAColor.ink2)
+                        Text("\(CanChiCalculator.shared.year(lunarYear: m.year).label) \(String(m.year)) · chưa có giới tính · thêm ở tab Cá nhân").font(LAType.label).foregroundColor(LAColor.ink3)
+                    }
+                }
+                .padding(.vertical, 6).frame(minHeight: 60)
+            }
+        }
+        .card()
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Chủ nhà").font(LAType.bodyStrong).foregroundColor(LAColor.ink2)
+            FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
+                ForEach(livePeople, id: \.id) { p in SmallPill(text: p.title, on: p.id == host) { host = p.id } }
+            }
+            Text("Thường là người đứng tên nhà hoặc người lớn tuổi làm trụ cột. Cửa chính, bàn thờ xem theo tuổi người này."
+                 + (hostOk ? "" : " Nhà có bố mẹ hoặc ông bà ở cùng nên app không chọn sẵn; bạn hãy chọn chủ nhà."))
+                .font(LAType.secondary).foregroundColor(LAColor.ink3)
+            Text("Người nấu chính").font(LAType.bodyStrong).foregroundColor(LAColor.ink2).padding(.top, 6)
+            FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
+                ForEach(livePeople, id: \.id) { p in SmallPill(text: p.title, on: p.id == (cookPicked ?? cookDefault)) { cook = p.id } }
+            }
+            Text("Hướng miệng bếp xem theo tuổi người này.").font(LAType.secondary).foregroundColor(LAColor.ink3)
+        }
+        .card()
+        let can = livePeople.count >= 2 && hostOk
+        VStack(alignment: .leading, spacing: 8) {
+            Button { if can { onDone(HuongStore.Family(live: Set(live), host: host, cook: cookPicked)) } } label: {
+                Text("Xem hướng cho cả nhà").font(LAType.bodyStrong).foregroundColor(.white)
+                    .frame(maxWidth: .infinity, minHeight: 52).background(Capsule().fill(PT.accFill))
+            }
+            .buttonStyle(.plain).opacity(can ? 1 : 0.5).disabled(!can)
+            if !can {
+                Text(livePeople.count < 2 ? "Chọn ít nhất 2 người sống cùng nhà." : "Chọn chủ nhà để xem.").font(LAType.secondary).foregroundColor(LAColor.ink3)
+            }
+        }
+        .onAppear {
+            guard !ready else { return }
+            ready = true
+            let start = HuongUi.shared.family(people: people, live: saved.live.map { $0.sorted().joined(separator: ",") }, host: saved.host, cook: saved.cook)
+            live = start.live.map(\.id)
+            host = start.host?.id
+            cook = saved.cook
+        }
+    }
+}
+
+/// Kết quả cả nhà: hướng tốt chung hay mỗi việc theo người dùng, gợi ý từng việc, ai hợp hướng nào.
+private struct HuongFamilyResult: View {
+    let v: FamilyView
+    let missing: [FamilyMember]
+    let house: HuongStore.House?
+    let onSetup: () -> Void
+    let onPlus: () -> Void
+    let onOpen: (PlanRow) -> Void
+    @ObservedObject private var premium = Premium.shared
+    @State private var open = false
+
+    private func rowOpen(_ r: PlanRow) -> Bool { HuongUi.shared.free(r: r.room) || premium.open(Premium.item(.huong, r.room.name)) }
+
+    var body: some View {
+        let now = LunarCalendar.shared.jdToDate(jd: AppZone.todayJd()).year
+        let plan = HuongModelKt.familyPlan(v: v, nowYear: now, houseDir: house.map { KotlinInt(int: $0.dir) })
+        let shared = plan.first as? [PlanRow] ?? []
+        let own = plan.second as? [PlanRow] ?? []
+        let dong = v.live.filter(\.dong), tay = v.live.filter { !$0.dong }
+        let anyLocked = (shared + own).contains { !rowOpen($0) }
+        PersonStrip(title: "Cả nhà · \(v.live.count) người sống cùng",
+                    sub: [dong.isEmpty ? nil : "\(dong.count) Đông tứ mệnh", tay.isEmpty ? nil : "\(tay.count) Tây tứ mệnh"].compactMap { $0 }.joined(separator: " · "),
+                    action: "Sửa", onAction: onSetup)
+        VStack(alignment: .leading, spacing: 10) {
+            if dong.isEmpty || tay.isEmpty {
+                let common = HuongHopTuoi.shared.commonGood(cungs: v.live.map(\.kua))
+                SectionTitle(text: "Cả nhà có 4 hướng tốt chung")
+                Text(common.map { HuongModelKt.DIRS[Int($0.int32Value)] }.joined(separator: " · ")).font(LAType.title).foregroundColor(goodColor)
+                Text("\(HuongModelKt.names(xs: v.live.map { "\($0.title) (\($0.kua))" })) cùng nhóm \(tay.isEmpty ? "Đông" : "Tây") tứ mệnh. Mọi việc chọn trong 4 hướng này đều hợp cả nhà.")
+                    .font(LAType.body).foregroundColor(LAColor.ink)
+            } else {
+                SectionTitle(text: "Mỗi việc chọn theo đúng người dùng")
+                (Text("\(HuongModelKt.names(xs: dong.map(\.title))) thuộc nhóm Đông tứ mệnh; \(HuongModelKt.names(xs: tay.map(\.mid))) thuộc nhóm Tây tứ mệnh. Hai nhóm có hướng tốt khác nhau, nên mỗi việc xem theo người dùng việc đó. Giường chung dùng ")
+                 + Text("hướng dung hòa").bold() + Text(": tốt cho một người, nhẹ nhất với người kia."))
+                    .font(LAType.body).foregroundColor(LAColor.ink)
+            }
+            (Text("Chủ nhà: ").bold() + Text(v.host?.title ?? "chưa chọn") + Text(" · ") + Text("Người nấu chính: ").bold() + Text(v.cook?.title ?? "chưa chọn"))
+                .font(LAType.secondary).foregroundColor(LAColor.ink)
+                .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2))
+        }
+        .card()
+        VStack(alignment: .leading, spacing: 0) {
+            SectionTitle(text: "Gợi ý từng việc")
+            Text("Chạm một việc để xem cách đặt chi tiết.").font(LAType.secondary).foregroundColor(LAColor.ink3).padding(.top, 2)
+            Text("Việc chung cả nhà").font(LAType.secondaryStrong).foregroundColor(LAColor.ink2).padding(.top, 14).padding(.bottom, 2)
+            ForEach(Array(shared.enumerated()), id: \.offset) { _, r in item(r) }
+            Text("Chỗ riêng từng người").font(LAType.secondaryStrong).foregroundColor(LAColor.ink2).padding(.top, 14).padding(.bottom, 2)
+            ForEach(Array(own.enumerated()), id: \.offset) { _, r in item(r) }
+            if !missing.isEmpty {
+                Text("\(HuongModelKt.names(xs: missing.map { $0.name.isEmpty ? Family.shared.relation(code: $0.relation).label : $0.name })) chưa được tính vì còn thiếu giới tính.")
+                    .font(LAType.secondary).foregroundColor(LAColor.ink3).padding(.top, 10)
+            }
+        }
+        .card()
+        Collapsible(title: "Ai hợp hướng nào", sub: "8 hướng, ai tốt, ai chưa hợp", open: open, onToggle: { open.toggle() }) {
+            Text("Xếp từ hướng hợp nhiều người nhất. Trong ngoặc là tên hướng chưa hợp của người đó.").font(LAType.secondary).foregroundColor(LAColor.ink3)
+            ForEach(sortedDirs(), id: \.self) { d in
+                let good = v.live.filter { HuongModelKt.star(p: $0, d: d).good }
+                let bad = v.live.filter { !HuongModelKt.star(p: $0, d: d).good }
+                HStack(alignment: .top, spacing: 10) {
+                    Text(HuongModelKt.DIRS[Int(d)]).font(LAType.bodyStrong).foregroundColor(LAColor.ink).frame(width: 100, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        (Text("Tốt: ").bold().foregroundColor(goodColor) + Text(good.isEmpty ? "không ai" : HuongModelKt.names(xs: good.map(\.title))))
+                            .font(LAType.secondary).foregroundColor(LAColor.ink)
+                        if !bad.isEmpty {
+                            Text("Chưa hợp: " + bad.map { "\($0.title) (\(HuongModelKt.star(p: $0, d: d).label))" }.joined(separator: ", "))
+                                .font(LAType.secondary).foregroundColor(LAColor.ink2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, 8).accessibilityElement(children: .combine)
+            }
+            Text("Hướng dung hòa là gì?").font(LAType.bodyStrong).foregroundColor(LAColor.ink).padding(.top, 8)
+            Bullets(items: [
+                "Trong 4 hướng tốt của người chính, chọn hướng ít chưa hợp nhất với những người còn lại.",
+                "Nếu chỉ có hai người khác nhóm, luôn tìm được hướng như vậy.",
+                "Dùng cho giường chung (hướng chính), cửa chính và bếp (gợi ý thêm). Bàn thờ, bàn làm việc không cần.",
+            ])
+            Text("Nếu được chọn phòng").font(LAType.bodyStrong).foregroundColor(LAColor.ink).padding(.top, 8)
+            Bullets(items: [
+                "Phòng của mỗi người nên nằm ở góc tốt theo tuổi người đó trong nhà; giường chung lấy góc dung hòa.",
+                "Người lớn tuổi: góc Thiên Y (sức khỏe). Con nhỏ ngủ cùng bố mẹ: theo giường của bố mẹ.",
+                "Hai con chung bàn học: theo tuổi con học nhiều hơn, hoặc kê hai bàn quay hai hướng.",
+                "Không rõ góc nhà? Chỉ cần kê giường đúng hướng là đủ.",
+            ])
+        }
+        if anyLocked {
+            PlusInvite(title: "Kế hoạch hướng cho cả nhà",
+                       text: "Hướng bếp, giường, bàn làm việc cho từng người sống cùng nhà, theo đúng người dùng việc đó.",
+                       items: ["Miệng bếp theo tuổi người nấu chính", "Giường từng người, giường chung có hướng dung hòa", "Bàn làm việc, bàn học của từng người"],
+                       action: onPlus)
+        }
+        Text("Theo Bát Trạch Minh Cảnh. Phong thủy để tham khảo, sắp xếp sao cho gia đình thấy thuận tiện, dễ chịu là chính.")
+            .font(LAType.secondary).foregroundColor(LAColor.ink3).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func sortedDirs() -> [Int32] {
+        (0..<8).map { Int32($0) }.sorted { a, b in
+            let ga = v.live.filter { HuongModelKt.star(p: $0, d: a).good }.count, gb = v.live.filter { HuongModelKt.star(p: $0, d: b).good }.count
+            if ga != gb { return ga > gb }
+            let sa = v.live.map { HuongModelKt.sev(p: $0, d: a) }.max() ?? 0, sb = v.live.map { HuongModelKt.sev(p: $0, d: b) }.max() ?? 0
+            if sa != sb { return sa < sb }
+            return a < b
+        }
+    }
+
+    private func item(_ row: PlanRow) -> some View {
+        let ok = rowOpen(row)
+        return Button { onOpen(row) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: roomIcon(row.room)).font(.system(size: 20)).foregroundColor(PT.acc)
+                    .frame(width: 40, height: 40).background(RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .top, spacing: 8) {
+                        Text(row.title).font(LAType.emphasis).foregroundColor(LAColor.ink).frame(maxWidth: .infinity, alignment: .leading)
+                        if ok { Text(HuongModelKt.DIRS[Int(row.dir)]).font(LAType.title).foregroundColor(goodColor) }
+                    }
+                    Text(row.who).font(LAType.label).foregroundColor(LAColor.ink3)
+                    if ok {
+                        Text(HuongModelKt.fitLine(d: row.dir, people: row.people)).font(LAType.body).foregroundColor(LAColor.ink)
+                        ForEach(row.notes, id: \.self) { Text($0).font(LAType.secondary).foregroundColor(LAColor.ink2) }
+                    } else {
+                        Text("\(HuongUi.shared.what(r: row.room)). Có trong phần đầy đủ.").font(LAType.secondary).foregroundColor(LAColor.ink2)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundColor(LAColor.ink2)
+            }
+            .padding(.vertical, 12).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -1044,6 +1333,28 @@ private struct WallCard: View {
                 }
             }
         }
+        VStack(alignment: .leading, spacing: 8) {
+            NavigationLink(value: "laban:spot:\(room.code)") { OutlineLabel(text: HuongWallsKt.measureButton(room: room), icon: "safari") }
+                .buttonStyle(.plain)
+            if let s = spot {
+                let v = HuongUi.shared.spot(p: p, room: room, s: s, todayJd: AppZone.todayJd(), timeLabel: s.time)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(v.src).font(LAType.label).foregroundColor(LAColor.ink3)
+                    md(v.head).font(LAType.title).foregroundColor(LAColor.ink)
+                    Text(v.verdict).font(LAType.body).foregroundColor(LAColor.ink)
+                    md(v.advice).foregroundColor(LAColor.ink)
+                    if let f = v.fix { md(f).foregroundColor(LAColor.ink) }
+                    if v.boundary { Text("Gần ranh giới hai hướng, nên đo lại, đứng lệch sang một chút.").font(LAType.secondary).foregroundColor(LAColor.ink2) }
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 14).fill(v.good ? goodBg : LAColor.paper2))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(v.good ? goodColor : LAColor.control, lineWidth: 1.5))
+                .accessibilityElement(children: .combine)
+            } else {
+                Text("Không chắc tường quay về đâu? Đứng tại chỗ, giơ máy theo hướng dẫn, app báo hướng đang kê có hợp \(p.tuoi) không.")
+                    .font(LAType.secondary).foregroundColor(LAColor.ink3)
+            }
+        }
         .card()
         .id("\(room.code)-\(houseDir ?? -1)")
     }
@@ -1181,5 +1492,359 @@ private struct InfoSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Đã hiểu") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - Sơ đồ căn nhà 9 ô (HousePlanCard Android, XH4)
+
+private func planIcon(_ k: PlanKind) -> String { k == .cua ? "door.left.hand.open" : roomIcon(k.room) }
+private let PLAN_KINDS: [PlanKind] = [.cua, .bep, .ngu, .tho, .lam]
+private let PLAN_SIDE = ["phía trên", "góc trên bên phải", "bên phải", "góc dưới bên phải", "phía dưới", "góc dưới bên trái", "bên trái", "góc trên bên trái"]
+private func planFree(_ k: PlanKind) -> Bool { k.room == .nha || k.room == .banTho }
+
+/// Sơ đồ 9 ô đúng phương vị nhà: tô theo tuổi chủ nhà, chạm ô để đánh dấu; dưới là lời cho từng thứ, lưu ý an toàn, chỗ các phái khác nhau.
+private struct HousePlanCard: View {
+    let host: HPerson
+    let people: [HPerson]
+    let cook: HPerson?
+    let house: HuongStore.House?
+    let onUnlock: (HuongHopTuoi.Room) -> Void
+    @ObservedObject private var prefs = HuongPrefs.shared
+    @ObservedObject private var premium = Premium.shared
+    @State private var cell: Int?
+    @State private var more = false
+
+    private var ppl: [HPerson] {
+        var seen = Set<String>()
+        return ([host] + people).filter { seen.insert($0.id).inserted }
+    }
+
+    private func open(_ k: PlanKind) -> Bool { planFree(k) || premium.open(Premium.item(.huong, k.room.name)) }
+
+    private func nameOf(_ m: HuongStore.Mark) -> String {
+        guard let k = PlanKind.companion.of(code: m.kind) else { return m.kind }
+        if k.multi && ppl.count > 1 { return "\(k.label.lowercased()) của \((ppl.first { $0.id == m.who } ?? host).who)" }
+        return k.label.lowercased()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: "Sơ đồ căn nhà")
+            if let house {
+                content(house.dir)
+            } else {
+                Text("Chọn hoặc đo hướng cửa chính ở thẻ trên, app vẽ sơ đồ 9 ô đúng phương vị nhà bạn, rồi bạn đánh dấu bếp, phòng ngủ, bàn thờ vào ô.")
+                    .font(LAType.body).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .card()
+        .sheet(item: Binding(get: { cell.map { PlanCellPick(id: $0) } }, set: { cell = $0?.id })) { c in
+            if let h = house?.dir { PlanCellSheet(h: h, i: c.id, host: host, ppl: ppl) }
+        }
+    }
+
+    @ViewBuilder private func content(_ h: Int32) -> some View {
+        let today = AppZone.todayJd()
+        let years = YearDirectionsKt.shownYears(today: today).map { YearDirectionsKt.yearAvoid(lunarYear: $0.int32Value) }
+        let bep: KotlinFloat? = prefs.spots[HuongHopTuoi.Room.bep.code].map { KotlinFloat(float: $0.deg) }
+        let nowYear = LunarCalendar.shared.jdToDate(jd: today).year
+        let ctx = PlanCtx(houseDir: h, host: host, people: ppl, cook: cook, bepDeg: bep, years: years, nowYear: nowYear)
+        let marks = prefs.marks
+        let eff = HuongHousePlanKt.effectiveMarks(marks: marks)
+        let lines = HuongHousePlanKt.planLines(ctx: ctx, marks: marks)
+        let dirs = HuongModelKt.DIRS
+        Text("Nhìn từ trên xuống, cửa chính ở cạnh dưới; trái, phải tính khi bước từ cửa vào nhà. Ô tô theo tuổi chủ nhà (\(host.bare), cung \(host.kua)).")
+            .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+        HStack {
+            Text("Phía sau nhà · tọa \(dirs[Int((h + 4) % 8)])").font(LAType.secondaryStrong).foregroundColor(LAColor.ink2)
+            Spacer()
+            northMark(HuongHopTuoi.shared.northAngle(houseDir: h))
+        }
+        VStack(spacing: 6) {
+            ForEach(0..<3, id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(0..<3, id: \.self) { col in planCell(h, Int32(row * 3 + col), eff, marks) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        Text("Cửa chính · nhà hướng \(dirs[Int(h)])").font(LAType.secondaryStrong).foregroundColor(LAColor.ink2).frame(maxWidth: .infinity)
+        FlowLayout(hSpacing: 12, vSpacing: 4, center: false) {
+            legendDot(goodColor, "Đỏ: phía tốt")
+            legendDot(LAColor.ink3, "Xám: chưa hợp")
+            ForEach(PLAN_KINDS, id: \.self) { k in
+                HStack(spacing: 4) {
+                    Image(systemName: planIcon(k)).font(.system(size: 13)).foregroundColor(PT.acc)
+                    Text(k.label).font(LAType.label).foregroundColor(LAColor.ink2)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+        Text("Chạm một ô để đánh dấu cửa chính, bếp, phòng ngủ, bàn thờ, bàn làm việc. Sửa lại lúc nào cũng được.")
+            .font(LAType.secondary).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
+        if lines.count > 1 || !marks.isEmpty {
+            Text("Từng thứ trong nhà").font(LAType.emphasis).foregroundColor(LAColor.ink).padding(.top, 4).accessibilityAddTraits(.isHeader)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+                if open(l.kind) { PlanLineView(l: l) } else { lockedLine(l, h) }
+            }
+        }
+        let safe = HuongHousePlanKt.planSafety(marks: marks)
+        if !safe.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle").font(.system(size: 17)).foregroundColor(LAColor.ink2)
+                    Text("Lưu ý an toàn").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                }
+                ForEach(safe, id: \.self) { Text($0).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true) }
+            }
+            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(LAColor.paper2))
+        }
+        Button { more.toggle() } label: {
+            HStack {
+                Text("Chỗ các phái khác nhau").font(LAType.secondaryStrong).foregroundColor(LAColor.ink2)
+                Spacer()
+                Image(systemName: more ? "chevron.up" : "chevron.down").font(.system(size: 15, weight: .semibold)).foregroundColor(LAColor.ink2)
+            }
+            .frame(minHeight: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Chỗ các phái khác nhau, \(more ? "thu gọn" : "mở")")
+        if more, let house {
+            ForEach(HuongHousePlanKt.planSchoolNotes(host: host, house: house), id: \.self) {
+                Text($0).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func planCell(_ h: Int32, _ i: Int32, _ eff: [HuongStore.Mark], _ marks: [HuongStore.Mark]) -> some View {
+        let d = HuongHopTuoi.shared.cellDir(houseDir: h, cell: i)?.int32Value
+        let st = d.map { HuongModelKt.star(p: host, d: $0) }
+        let here = eff.filter { $0.cell == i }.compactMap { PlanKind.companion.of(code: $0.kind) }
+        let speech = HuongHousePlanKt.cellSpeech(houseDir: h, cell: i, host: host, marks: marks) { nameOf($0) }
+        return Button { cell = Int(i) } label: {
+            VStack(spacing: 2) {
+                Text(d.map { HuongModelKt.DIRS[Int($0)] } ?? "Giữa nhà").font(LAType.secondaryStrong).foregroundColor(LAColor.ink).multilineTextAlignment(.center)
+                if let st {
+                    Text(st.label).font(LAType.label).foregroundColor(st.good ? goodColor : LAColor.ink2).multilineTextAlignment(.center)
+                } else {
+                    Text("không tô sao").font(LAType.label).foregroundColor(LAColor.ink3)
+                }
+                if !here.isEmpty {
+                    HStack(spacing: 2) { ForEach(here, id: \.self) { Image(systemName: planIcon($0)).font(.system(size: 16)).foregroundColor(PT.acc) } }
+                }
+            }
+            .padding(.horizontal, 4).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 84, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 12).fill(st == nil ? LAColor.paper : st!.good ? goodBg : LAColor.paper2))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(st == nil ? PT.accLine : LAColor.line, lineWidth: st == nil ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(speech)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func legendDot(_ c: Color, _ t: String) -> some View {
+        HStack(spacing: 6) { Circle().fill(c).frame(width: 12, height: 12); Text(t).font(LAType.label).foregroundColor(LAColor.ink2) }
+    }
+
+    private func northMark(_ angle: Float) -> some View {
+        HStack(spacing: 4) {
+            Canvas { ctx, size in
+                let w = size.width, hh = size.height
+                var p = Path()
+                p.move(to: CGPoint(x: w / 2, y: 0)); p.addLine(to: CGPoint(x: w * 0.78, y: hh * 0.62))
+                p.addLine(to: CGPoint(x: w / 2, y: hh * 0.5)); p.addLine(to: CGPoint(x: w * 0.22, y: hh * 0.62)); p.closeSubpath()
+                ctx.fill(p, with: .color(goodColor))
+                var l = Path(); l.move(to: CGPoint(x: w / 2, y: hh * 0.5)); l.addLine(to: CGPoint(x: w / 2, y: hh))
+                ctx.stroke(l, with: .color(LAColor.ink3), lineWidth: 2)
+            }
+            .frame(width: 28, height: 28).rotationEffect(.degrees(Double(angle)))
+            Text("Bắc").font(LAType.label).fontWeight(.semibold).foregroundColor(goodColor)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Hướng Bắc ở \(PLAN_SIDE[((Int(angle / 45) % 8) + 8) % 8]) sơ đồ")
+    }
+
+    private func lockedLine(_ l: PlanLine, _ h: Int32) -> some View {
+        let noun = HuongUi.shared.noun(r: l.kind.room)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: planIcon(l.kind)).font(.system(size: 18)).foregroundColor(PT.acc).padding(.top, 2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l.head).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                    Text("Ô \(HuongHousePlanKt.cellLabel(houseDir: h, cell: l.mark.cell)). Ô này hợp hay chưa cho \(l.kind.label.lowercased()), ô nên dời tới và cách hóa giải nhẹ có trong phần đầy đủ của hướng \(noun).")
+                        .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            Button { onUnlock(l.kind.room) } label: {
+                Text("Xem lời cho \(l.kind.label.lowercased())").font(LAType.secondaryStrong).foregroundColor(PT.acc)
+                    .padding(.horizontal, 16).frame(minHeight: 48).overlay(Capsule().stroke(PT.accLine, lineWidth: 1.5))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(LAColor.line, lineWidth: 1))
+    }
+}
+
+private struct PlanCellPick: Identifiable { let id: Int }
+
+/// Lời cho một thứ đã đánh dấu: hợp hay nên dời, ô nên dời tới, chưa dời được thì làm gì, ghi chú; bếp, phòng ngủ nên dời có lối chọn ngày.
+private struct PlanLineView: View {
+    let l: PlanLine
+    var body: some View {
+        let tone = l.tone.name
+        let col: Color = tone == "GOOD" || tone == "OK" ? goodColor : tone == "MOVE" ? LAColor.ink : LAColor.ink2
+        let blocks = HuongHousePlanKt.moveBlocks(l: l)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: planIcon(l.kind)).font(.system(size: 18)).foregroundColor(PT.acc).padding(.top, 2)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(l.head).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                    Text(l.`where`).font(LAType.label).foregroundColor(LAColor.ink3)
+                }
+            }
+            Text(l.tone.label).font(LAType.label).fontWeight(.semibold).foregroundColor(tone == "MOVE" ? LAColor.paper : col)
+                .padding(.horizontal, 8).padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 8).fill(tone == "MOVE" ? LAColor.ink2 : LAColor.paper2))
+            Text(l.verdict).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+            if !blocks.isEmpty {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in PlanMoveBlockView(b: b) }
+            } else if let b = l.better {
+                Text(b).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            if let f = l.fix { Text("Chưa dời được: \(f)").font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+            ForEach(l.notes, id: \.self) { Text($0).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+            if l.kind == .bep && (tone == "MOVE" || l.notes.contains { $0.hasPrefix("Nếu có dịp sửa bếp") }) {
+                planPick("Chọn ngày sửa bếp", "DAT_BEP")
+            } else if l.kind == .ngu && tone == "MOVE" {
+                planPick("Chọn ngày kê giường", "KE_GIUONG")
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(LAColor.line, lineWidth: 1))
+    }
+
+    private func planPick(_ t: String, _ code: String) -> some View {
+        NavigationLink(value: code) {
+            HStack(spacing: 4) {
+                Text(t).font(LAType.secondaryStrong).foregroundColor(PT.acc)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(PT.acc)
+            }
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Một phương án dời bếp: dòng nhãn đậm, "Vì sao" chạm để mở.
+private struct PlanMoveBlockView: View {
+    let b: MoveBlock
+    @State private var open = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(b.title).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+            ForEach(Array(b.rows.enumerated()), id: \.offset) { _, r in
+                (Text("\(r.first as String? ?? ""): ").font(LAType.bodyStrong) + Text(r.second as String? ?? "").font(LAType.body))
+                    .foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            if !b.why.isEmpty {
+                Button { open.toggle() } label: {
+                    HStack {
+                        Text("Vì sao").font(LAType.secondaryStrong).foregroundColor(PT.acc)
+                        Spacer()
+                        Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 14, weight: .semibold)).foregroundColor(PT.acc)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(open ? "đang mở" : "đang thu gọn")
+                if open { ForEach(b.why, id: \.self) { Text("· \($0)").font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) } }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(LAColor.paper2))
+        .padding(.top, 4)
+    }
+}
+
+/// Chọn trong một ô: bật / tắt từng thứ; phòng ngủ, bàn làm việc theo người.
+private struct PlanCellSheet: View {
+    let h: Int32
+    let i: Int
+    let host: HPerson
+    let ppl: [HPerson]
+    @ObservedObject private var prefs = HuongPrefs.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let d = HuongHopTuoi.shared.cellDir(houseDir: h, cell: Int32(i))?.int32Value
+        let st = d.map { HuongModelKt.star(p: host, d: $0) }
+        let names = HuongHousePlanKt.CELL_NAME
+        let eff = HuongHousePlanKt.effectiveMarks(marks: prefs.marks)
+        func whereOf(_ k: PlanKind, _ who: String? = nil) -> Int? {
+            eff.first { $0.kind == k.code && (!k.multi || $0.who == who) }.map { Int($0.cell) }
+        }
+        let head = names[i].prefix(1).uppercased() + names[i].dropFirst()
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(head + (st.map { ". \($0.good ? "Phía tốt" : "Phía chưa hợp") theo tuổi chủ nhà: \($0.meaning)." } ?? ". Bát Trạch không tô sao ô giữa."))
+                        .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
+                    if HuongHopTuoi.shared.FRONT.map({ $0.int32Value }).contains(Int32(i)) {
+                        let w = whereOf(.cua)
+                        row(.cua, "Cửa chính", w == i, w.flatMap { $0 != i ? $0 : nil }, names) { toggle(.cua, nil) }
+                    }
+                    ForEach([PlanKind.bep, PlanKind.tho], id: \.self) { k in
+                        let w = whereOf(k)
+                        row(k, k.label, w == i, w.flatMap { $0 != i ? $0 : nil }, names) { toggle(k, nil) }
+                    }
+                    ForEach([PlanKind.ngu, PlanKind.lam], id: \.self) { k in
+                        if ppl.count > 1 { Text("\(k.label) của").font(LAType.secondaryStrong).foregroundColor(LAColor.ink2).padding(.top, 6) }
+                        ForEach(ppl, id: \.id) { p in
+                            let w = whereOf(k, p.id)
+                            row(k, ppl.count > 1 ? p.title : k.label, w == i, w.flatMap { $0 != i ? $0 : nil }, names) { toggle(k, p.id) }
+                        }
+                    }
+                }
+                .padding(20)
+            }
+            .background(LAColor.paper.ignoresSafeArea())
+            .navigationTitle(d.map { "Ô \(HuongModelKt.DIRS[Int($0)]) · \(st!.label)" } ?? "Giữa nhà")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Xong") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func toggle(_ k: PlanKind, _ who: String?) {
+        prefs.marks = HuongHousePlanKt.toggleMark(marks: prefs.marks, kind: k, cell: Int32(i), who: who)
+    }
+
+    private func row(_ k: PlanKind, _ title: String, _ on: Bool, _ elsewhere: Int?, _ names: [String], action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6).fill(on ? PT.accFill : LAColor.paper)
+                    RoundedRectangle(cornerRadius: 6).stroke(on ? PT.accFill : LAColor.control, lineWidth: 2)
+                    if on { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundColor(.white) }
+                }
+                .frame(width: 24, height: 24)
+                Image(systemName: planIcon(k)).font(.system(size: 17)).foregroundColor(PT.acc)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(LAType.body).foregroundColor(LAColor.ink)
+                    if let e = elsewhere { Text("Đang ở \(names[e]), chạm để dời sang đây").font(LAType.label).foregroundColor(LAColor.ink3) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(minHeight: 52).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityValue(on ? "đã đánh dấu ở ô này" : elsewhere.map { "đang ở \(names[$0])" } ?? "chưa đánh dấu")
     }
 }

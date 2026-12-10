@@ -125,6 +125,10 @@ struct HomeView: View {
         .tint(tone.acc)
         // Ngày đang chọn đổi (vuốt tờ lịch, Về hôm nay…): lịch tháng đang mở theo về tháng đó.
         .onChange(of: jd) { if expanded { showMonthOf($0) } }
+        .onReceive(NotificationCenter.default.publisher(for: .zoneChanged)) { _ in
+            let t = AppZone.todayJd()
+            if t != todayJd { if jd == todayJd { jd = t }; todayJd = t }
+        }
         .onChange(of: scenePhase) { phase in
             // Mở lại app sau nửa đêm: "hôm nay" đổi theo giờ máy.
             guard phase == .active else { return }

@@ -87,7 +87,8 @@ final class HolidayReminderStore: ObservableObject {
                 var dc = DateComponents()
                 dc.year = Int(s.year); dc.month = Int(s.month); dc.day = Int(s.day)
                 dc.hour = Int(p.minutes) / 60; dc.minute = Int(p.minutes) % 60
-                guard let when = Calendar.current.date(from: dc), when > now else { continue }
+                dc.timeZone = AppZone.zone
+                guard let when = AppZone.calendar.date(from: dc), when > now else { continue }
                 let content = UNMutableNotificationContent()
                 content.title = p.title
                 content.body = p.text

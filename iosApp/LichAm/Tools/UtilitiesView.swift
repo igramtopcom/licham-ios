@@ -91,6 +91,7 @@ struct UtilitiesView: View {
                 else if code == "widget" { WidgetPreviewView() }
                 else if code.hasPrefix("thay:") { ThayView(initial: String(code.dropFirst(5))) }
                 else if code == "laban:house" { CompassView(start: "measure", returnsHouse: true) }
+                else if code.hasPrefix("laban:spot:") { CompassView(start: "measure", returnsHouse: true, spotRoom: String(code.dropFirst(11))) }
                 else if code.hasPrefix("laban:") { CompassView(start: String(code.dropFirst(6))) }
                 else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
                 else if code.hasPrefix("huong:") { HuongView(roomCode: String(code.dropFirst(6))) }

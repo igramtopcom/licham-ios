@@ -32,6 +32,10 @@ final class TetBookStore: ObservableObject {
         d.set(s.sorted(), forKey: "tetbook.hidden.\(y)"); version += 1; sync()
     }
 
+    /// Ở nước ngoài: nhắc giao thừa theo giờ Việt Nam (true) hay nửa đêm nơi ở (false); nil là chưa chọn.
+    var gtVn: Bool? { d.object(forKey: "tetbook.gtVn") as? Bool }
+    func setGtVn(_ v: Bool) { d.set(v, forKey: "tetbook.gtVn"); version += 1; sync() }
+
     /// Chưa chọn lần nào: bật sẵn cho người đã nhận nhắc Rằm / Mùng 1 và cho phép thông báo.
     var remind: Bool {
         if let v = d.object(forKey: "tetbook.remind") as? Bool { return v }
@@ -69,14 +73,19 @@ final class TetBookStore: ObservableObject {
             c.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix("tet:") })
             let now = Date()
             for n in notes where !holidayJds.contains(n.eventJd) && n.jd >= today {
-                let s = LunarCalendar.shared.jdToDate(jd: n.jd)
+                // Ở nước ngoài: giao thừa nhắc theo mốc đã chọn (giờ Việt Nam hay nửa đêm ở đây).
+                let gt = n.key == "giaothua" ? GiaoThuaAbroad.note(eve: n.eventJd, vn: self.gtVn) : nil
+                let jd = gt?.jd ?? n.jd
+                let minutes = gt?.minutes ?? Int(n.minutes)
+                let s = LunarCalendar.shared.jdToDate(jd: jd)
                 var dc = DateComponents()
                 dc.year = Int(s.year); dc.month = Int(s.month); dc.day = Int(s.day)
-                dc.hour = Int(n.minutes) / 60; dc.minute = Int(n.minutes) % 60
-                guard let when = Calendar.current.date(from: dc), when > now else { continue }
+                dc.hour = minutes / 60; dc.minute = minutes % 60
+                dc.timeZone = AppZone.zone
+                guard let when = AppZone.calendar.date(from: dc), when > now else { continue }
                 let content = UNMutableNotificationContent()
-                content.title = n.title
-                content.body = n.text
+                content.title = gt?.title ?? n.title
+                content.body = gt?.body ?? n.text
                 content.sound = .default
                 content.userInfo = ["tool": "sotet"]
                 c.add(UNNotificationRequest(identifier: "tet:\(n.key)@\(year)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: dc, repeats: false)))
@@ -363,6 +372,28 @@ struct SoTetView: View {
         if t.id == "taomo", let l = ui.hoangDaoLine(t: t) {
             Text(l).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
         }
+        if t.id == "giaothua", let l = GiaoThuaAbroad.lines(eve: t.from) {
+            Text(l.0).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            Text(l.1).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            let vn = store.gtVn ?? GiaoThuaAbroad.defaultVn(eve: t.from)
+            FlowLayout(hSpacing: 8, vSpacing: 6, center: false) {
+                ForEach([(true, "Nhắc theo giờ Việt Nam"), (false, "Nhắc lúc nửa đêm ở đây")], id: \.0) { item in
+                    let v = item.0, label = item.1
+                    Button { if vn != v { store.setGtVn(v) } } label: {
+                        HStack(spacing: 4) {
+                            if vn == v { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)) }
+                            Text(label).font(LAType.secondaryStrong)
+                        }
+                        .foregroundColor(vn == v ? a.acc : LAColor.ink2)
+                        .padding(.horizontal, 12).frame(minHeight: 40)
+                        .background(Capsule().fill(vn == v ? a.acc.opacity(0.12) : Color.clear))
+                        .overlay(Capsule().stroke(vn == v ? a.acc : a.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(vn == v ? .isSelected : [])
+                }
+            }
+        }
         if t.id == "xongdat", host > 0, let l = ui.xongPicksLine(year: year, host: Int32(host)) {
             Text(l).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
         }
@@ -581,5 +612,90 @@ private struct StageMotif: View {
         var lateral = Path()
         lateral.move(to: CGPoint(x: x(83), y: y(13))); lateral.addQuadCurve(to: CGPoint(x: x(62), y: y(33)), control: CGPoint(x: x(71), y: y(20)))
         ctx.stroke(lateral, with: .color(ink.sub), style: thin)
+    }
+}
+
+// MARK: - Giao thừa khi ở nước ngoài (GiaoThua Android, D4)
+
+/// Hai mốc: giao thừa Việt Nam (0 giờ mùng 1 Tết giờ Việt Nam) đổi ra giờ ở đây, và nửa đêm ở đây. Mặc định nhắc theo giờ Việt Nam
+/// nếu mốc đó rơi vào 17 giờ đến 4 giờ sáng ở đây; không thì nửa đêm ở đây (châu Mỹ). Ở giờ Việt Nam thì không có gì.
+enum GiaoThuaAbroad {
+    private static let vnTz = TimeZone(secondsFromGMT: 7 * 3600)!
+
+    struct Local { let jd: Int32; let h: Int; let m: Int; let day: Int; let month: Int }
+
+    /// 0 giờ mùng 1 Tết (ngày sau đêm [eve]) theo giờ Việt Nam.
+    static func vnMoment(eve: Int32) -> Date? {
+        let s = LunarCalendar.shared.jdToDate(jd: eve + 1)
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = vnTz
+        return c.date(from: DateComponents(year: Int(s.year), month: Int(s.month), day: Int(s.day)))
+    }
+
+    static func local(_ d: Date) -> Local {
+        let c = AppZone.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: d)
+        return Local(jd: LunarCalendar.shared.jdFromDate(day: Int32(c.day ?? 1), month: Int32(c.month ?? 1), year: Int32(c.year ?? 2000)),
+                     h: c.hour ?? 0, m: c.minute ?? 0, day: c.day ?? 1, month: c.month ?? 1)
+    }
+
+    static func abroad(eve: Int32) -> Bool {
+        guard UserDefaults.standard.string(forKey: "qa_date") == nil || UserDefaults.standard.bool(forKey: "qa_abroad") else { return false }
+        guard let v = vnMoment(eve: eve) else { return false }
+        return AppZone.zone.secondsFromGMT(for: v) != 7 * 3600
+    }
+
+    static func defaultVn(eve: Int32) -> Bool {
+        guard let v = vnMoment(eve: eve) else { return true }
+        let l = local(v)
+        return l.h >= 17 || l.h < 4 || (l.h == 4 && l.m == 0)
+    }
+
+    private static func weekdayLower(_ jd: Int32) -> String {
+        let w = HomeTextKt.WEEKDAY_NAMES[Int(HomeTextKt.weekdayIndex(jd: jd))]
+        return w.prefix(1).lowercased() + w.dropFirst()
+    }
+
+    private static func clock(_ l: Local) -> String { SheetDecorKt.clockText(h: Int32(l.h), m: Int32(l.m)) }
+
+    /// "6 giờ tối thứ Sáu 5/2".
+    static func clockDate(_ l: Local) -> String { clock(l) + " " + weekdayLower(l.jd) + " \(l.day)/\(l.month)" }
+
+    /// "6 giờ tối nay", "2 giờ sáng mai"…; xa hơn thì kèm thứ, ngày.
+    static func clockDay(_ l: Local, from: Int32) -> String {
+        switch l.jd - from {
+        case 0: return clock(l) + " nay"
+        case 1: return clock(l) + " mai"
+        case -1: return clock(l) + " hôm qua"
+        default: return clockDate(l)
+        }
+    }
+
+    /// Hai dòng ở việc "Cúng giao thừa" khi ở nước ngoài.
+    static func lines(eve: Int32) -> (String, String)? {
+        guard abroad(eve: eve), let v = vnMoment(eve: eve) else { return nil }
+        let vn = local(v)
+        let custom = defaultVn(eve: eve) ? "Nhiều nhà ở xa cúng đúng lúc này, cùng lúc với quê nhà; có nhà cúng lúc nửa đêm ở đây, tùy nếp nhà."
+            : "Lúc đó là ban ngày nên nhiều nhà cúng lúc nửa đêm ở đây, tùy nếp nhà."
+        let e = LunarCalendar.shared.jdToDate(jd: eve), t = LunarCalendar.shared.jdToDate(jd: eve + 1)
+        return ("Giao thừa ở Việt Nam: \(clockDate(vn)), giờ ở đây. \(custom)",
+                "Nửa đêm ở đây: 12 giờ đêm \(weekdayLower(eve)) \(e.day)/\(e.month), sang \(weekdayLower(eve + 1)) \(t.day)/\(t.month).")
+    }
+
+    /// Lời nhắc giao thừa ở nước ngoài: trước giao thừa Việt Nam hai tiếng (rơi trước 7 giờ sáng thì 21 giờ tối hôm trước), hoặc 21 giờ
+    /// đêm cuối năm ở đây; lời nhắc nói cả mốc còn lại. nil khi đang ở giờ Việt Nam.
+    static func note(eve: Int32, vn picked: Bool?) -> (jd: Int32, minutes: Int, title: String, body: String)? {
+        guard abroad(eve: eve), let v = vnMoment(eve: eve) else { return nil }
+        let vn = local(v)
+        if picked ?? defaultVn(eve: eve) {
+            let pre = local(v.addingTimeInterval(-2 * 3600))
+            let jd = pre.h < 7 ? pre.jd - 1 : pre.jd
+            let minutes = pre.h < 7 ? 21 * 60 : pre.h * 60 + pre.m
+            return (jd, minutes, "Giao thừa ở Việt Nam lúc \(clockDay(vn, from: jd))",
+                    "Nhiều nhà ở xa cúng đúng lúc này, cùng lúc với quê nhà. Chúc cả nhà năm mới bình an.")
+        }
+        let s = LunarCalendar.shared.jdToDate(jd: eve)
+        let noteAt = AppZone.calendar.date(from: DateComponents(year: Int(s.year), month: Int(s.month), day: Int(s.day), hour: 21)) ?? v
+        let vnText = v < noteAt ? "Ở Việt Nam đã sang năm mới từ \(clockDay(vn, from: eve))." : "Ở Việt Nam sang năm mới lúc \(clockDay(vn, from: eve))."
+        return (eve, 21 * 60, "Đêm nay giao thừa", "Lễ giao thừa lúc nửa đêm nay. \(vnText)")
     }
 }

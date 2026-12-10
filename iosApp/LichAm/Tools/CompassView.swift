@@ -97,6 +97,8 @@ struct CompassView: View {
     var start = "auto"
     /// Mở từ "Đo bằng la bàn" của Xem hướng hợp tuổi: khóa xong hiện nút "Dùng hướng … cho nhà", lưu rồi quay về.
     var returnsHouse = false
+    /// Mở từ "Đo hướng bếp / giường…" của Xem hướng: mã việc ("bep"…); nút dưới lưu số đo cho việc đó rồi quay về.
+    var spotRoom: String? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -497,7 +499,14 @@ struct CompassView: View {
     @ViewBuilder private var floatingAction: some View {
         let savedDir = manualDir ?? dirOf(live)
         Group {
-            if returnsHouse {
+            if let code = spotRoom, let room = HuongUi.shared.ROOMS.first(where: { $0.code == code }) {
+                VStack(spacing: 8) {
+                    Text(HuongWallsKt.measureLine(room: room, heading: Float(live))).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                        .multilineTextAlignment(.center).padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Capsule().fill(LAColor.paper))
+                    primary("Dùng số đo này cho \(HuongUi.shared.noun(r: room))") { saveSpot(room); dismiss() }
+                }
+            } else if returnsHouse {
                 primary("Dùng hướng \(dirName(d)) cho nhà") { saveHouse(savedDir); dismiss() }
             } else if houseSaved {
                 savedLink(ui.savedHouseLine(dir: Int32(savedDir)))
@@ -510,6 +519,14 @@ struct CompassView: View {
             }
         }
         .padding(.horizontal, 16)
+    }
+
+    /// Số đo tại chỗ của bếp, giường…: hướng của chính món đồ (đổi từ hướng đầu máy theo cách đo của việc đó).
+    private func saveSpot(_ room: HuongHopTuoi.Room) {
+        let c = AppZone.calendar.dateComponents([.hour, .minute], from: Date())
+        let time = String(format: "%d:%02d", c.hour ?? 0, c.minute ?? 0)
+        let deg = HuongHopTuoi.shared.dirFromHeading(room: room, heading: BatTrach.shared.normalize(deg: Float(live)))
+        HuongPrefs.shared.setSpot(room.code, HuongStore.Spot(deg: deg, jd: KotlinInt(int: AppZone.todayJd()), time: time))
     }
 
     /// Hướng nhà để lưu (nhập theo 8 hướng thì không có số độ).
@@ -566,18 +583,21 @@ struct CompassView: View {
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(LAColor.line, lineWidth: 1))
     }
 
+    private var spotR: HuongHopTuoi.Room? { spotRoom.flatMap { c in HuongUi.shared.ROOMS.first { $0.code == c } } }
+
     private var howCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Đo hướng nhà").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
-            ForEach(Array(ui.HOW_STEPS.enumerated()), id: \.offset) { i, s in
+            Text(spotR.map { "Đo hướng \(HuongUi.shared.noun(r: $0))" } ?? "Đo hướng nhà").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+            if let r = spotR { Text(HuongWallsKt.measureTip(room: r)).font(LAType.secondaryStrong).foregroundColor(PTC.acc) }
+            ForEach(Array((spotR.map { HuongWallsKt.measureSteps(room: $0) } ?? ui.HOW_STEPS).enumerated()), id: \.offset) { i, s in
                 HStack(alignment: .top, spacing: 10) {
                     Text("\(i + 1)").font(LAType.secondaryStrong).foregroundColor(PTC.acc)
                         .frame(width: 26, height: 26).background(Circle().fill(PTC.container))
                     Text(s).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Text("Căn hộ chung cư: thường lấy hướng cửa chính căn hộ. Nếu nhiễu, ra hành lang, đứng cách cửa 2–3 m, quay mặt theo chiều từ trong nhà nhìn ra rồi đo. Có nơi lấy hướng ban công, tùy nhà.")
-                .font(LAType.secondary).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
+            if spotR == nil { Text("Căn hộ chung cư: thường lấy hướng cửa chính căn hộ. Nếu nhiễu, ra hành lang, đứng cách cửa 2–3 m, quay mặt theo chiều từ trong nhà nhìn ra rồi đo. Có nơi lấy hướng ban công, tùy nhà.")
+                .font(LAType.secondary).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true) }
             Text("Số đo theo bắc từ, giống la bàn của thầy phong thủy.").font(LAType.secondary).foregroundColor(LAColor.ink3)
             if !(noSensor || manual || manualOpen) {
                 Button { manualOpen = true } label: {

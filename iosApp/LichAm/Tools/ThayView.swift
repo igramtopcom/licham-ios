@@ -178,7 +178,7 @@ final class ThayChat: ObservableObject {
         let today = AppZone.todayJd()
         let by = Int32(p.birthYear ?? -1)
         let g = Int32(p.genderCode)
-        let off = TimeZone.current.secondsFromGMT()
+        let off = AppZone.zone.secondsFromGMT()
         let offLabel = "UTC" + (off >= 0 ? "+" : "-")
             + (off % 3600 == 0 ? "\(abs(off) / 3600)" : String(format: "%d:%02d", abs(off) / 3600, abs(off) % 3600 / 60))
         let mem = ThayMemoryStore.shared
@@ -762,11 +762,12 @@ private struct ThayFloat: ViewModifier {
     let extra: () -> String
     @State private var open = false
     @AppStorage("thay.hideDay") private var hideDay = -1
+    @AppStorage("settings.showThay") private var showThay = true
 
     func body(content: Content) -> some View {
         content
             .overlay(alignment: .bottomTrailing) {
-                if hideDay != Int(AppZone.todayJd()) && UserDefaults.standard.string(forKey: "qa_thay_float") != "off" {
+                if showThay && hideDay != Int(AppZone.todayJd()) && UserDefaults.standard.string(forKey: "qa_thay_float") != "off" {
                     Button { open = true } label: {
                         ThayAvatar(size: 52)
                             .padding(3)
