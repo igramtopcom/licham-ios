@@ -20,6 +20,9 @@ struct HomeView: View {
     @State private var goCode = ""
     @State private var showGo = false
     @State private var askBirth = false
+    @State private var addingEvent = false
+    @State private var backup = false
+    @State private var eveReading: PrayerOpen?
     @ObservedObject private var events = EventStore.shared
     @ObservedObject private var profile = ProfileStore.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -62,7 +65,15 @@ struct HomeView: View {
                     HomeGioCard(row: g, jd: jd, today: s.isToday).id("gio")
                 }
                 if let le = s.le { LeCardView(le: le, jd: jd).id("le") }
-                if let eve = s.eve { EveCardView(eve: eve).id("eve") }
+                // Sổ Tết (tháng Chạp đến Rằm tháng Giêng, chỉ hôm nay): một dòng tiến độ; ngày có thẻ cúng lễ thì không nhắc lại việc.
+                if s.isToday && TetBookUi.shared.stripYear(today: jd) != nil {
+                    HomeTetStrip(today: jd, compact: s.le != nil) { goCode = "sotet"; showGo = true }.id("sotet")
+                }
+                if let eve = s.eve {
+                    let first: String? = DayDetailText.shared.prayers(jd: jd + 1)?.items.first?.a
+                    let open: (() -> Void)? = first.map { id in { eveReading = PrayerOpen(id: id, tab: 0) } }
+                    EveCardView(eve: eve, onOpen: open).id("eve")
+                }
                 // Quẻ hôm nay: ngày Tết, rằm, mùng 1, ngày lễ thì đặt cao (ngay sau thẻ lễ), ngày thường đặt sau Nên / Kỵ (như Android).
                 if queUp(s) { HomeQueCard(tet: s.tetMode, lunarDay: lunarDay, onOpen: { showQue = true }).id("que") }
                 HomeShortcutsRow(tet: s.tetMode) { k in
@@ -77,10 +88,10 @@ struct HomeView: View {
                 NenKyCard(sheet: s).id("nenky")
                 if s.isToday && !queUp(s) { HomeQueCard(tet: s.tetMode, lunarDay: lunarDay, onOpen: { showQue = true }).id("que") }
                 HomeAskCard(sheet: s) { q in thayQ = q; showThay = true }.id("ask")
-                if profile.birthYear == nil && !s.tetMode { HomeGuestCard { askBirth = true }.id("guest") }
-                UpcomingCardView(rows: HomeCache.upcoming(todayJd, events.events), fromToday: !s.isToday).id("upcoming")
+                if profile.birthYear == nil && !s.tetMode { HomeGuestCard(onEnter: { askBirth = true }, onBackup: { backup = true }).id("guest") }
+                UpcomingCardView(rows: HomeCache.upcoming(todayJd, events.events), fromToday: !s.isToday, onAdd: { addingEvent = true }).id("upcoming")
                 if !s.tetMode {
-                    ChartCardView(chart: HomeCache.chart(todayJd)) { d in
+                    ChartCardView(chart: HomeCache.chart(todayJd), onPick: { code in goCode = "pick:" + code; showGo = true }) { d in
                         jd = d
                         withAnimation { proxy.scrollTo("sheet", anchor: .top) }
                     }
@@ -114,11 +125,15 @@ struct HomeView: View {
             case "xuat-hanh": PickDaysView(purpose: Purpose.xuatHanh)
             case "la-so": LaSoView()
             case "van-khan": VanKhanView()
+            case "sotet": SoTetView()
             case let c where c.hasPrefix("pick:"): PickDaysView(purpose: Purpose.companion.ofCode(code: String(c.dropFirst(5))))
             default: PickDaysView(purpose: Purpose.totXauChung)
             }
         }
         .sheet(isPresented: $askBirth) { EditProfileSheet() }
+        .sheet(isPresented: $addingEvent) { EventEditSheet(initial: nil, preset: nil, presetJd: nil) { events.save($0) } }
+        .sheet(isPresented: $backup) { NavigationStack { DataView() } }
+        .sheet(item: $eveReading) { r in PrayerSheet(id: r.id, jd: jd + 1, tab: r.tab) }
         .navigationDestination(isPresented: $showTuViNam) { TuViNamView(year: tuViYear(s).map { Int($0) }) }
         }
         .environment(\.tone, tone)

@@ -129,7 +129,8 @@ struct CompassView: View {
     @State private var full = false
     @State private var justSaved = false
     @State private var flips = FlipBox()
-    private let travelJd = AppZone.todayJd()
+    /// Ngày xem Xuất hành: "travel:<jd>" (mở từ Chi tiết ngày) hoặc hôm nay.
+    private var travelJd: Int32 { start.hasPrefix("travel:") ? (Int32(start.dropFirst(7)) ?? AppZone.todayJd()) : AppZone.todayJd() }
     private let ticker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
     private var ui: CompassUi { CompassUi.shared }

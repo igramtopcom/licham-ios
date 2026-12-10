@@ -74,6 +74,7 @@ fi
 shot home-light light large 2026-12-09 10
 shot home-dark dark large 2026-12-09 10
 shot home-large light extra-extra-extra-large 2026-12-09 10
+shot home-sotet light large 2027-01-31 9 sotet
 shot home-tet light large 2027-02-06 9
 shot home-bottom light large 2026-12-09 10 nenky
 shot home-tet-dark dark large 2027-02-06 9
@@ -129,6 +130,7 @@ xshot tools-all-dark dark large 2026-12-09 10 -qa_tab 2 -qa_tools all -qa_hub se
 xshot pick-wedding light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998
 xshot pick-wedding-list light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_scroll list
 xshot pick-sheet light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_sheet 2461395
+xshot pick-month light large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1990 -qa_full YES -qa_span m:3 -qa_pick_scroll spans
 xshot pick-sheet-dark dark large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1985 -qa_pick_sheet 2461397
 xshot pick-slip light large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG -qa_birth 1985 -qa_full 1 -qa_share_card slip
 xshot pick-compare light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_full 1 -qa_pick_compare 1 -cmp_CUOI_HOI 2461395,2461402,2461409

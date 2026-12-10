@@ -1786,7 +1786,7 @@ private struct PlanCellSheet: View {
         let st = d.map { HuongModelKt.star(p: host, d: $0) }
         let names = HuongHousePlanKt.CELL_NAME
         let eff = HuongHousePlanKt.effectiveMarks(marks: prefs.marks)
-        func whereOf(_ k: PlanKind, _ who: String? = nil) -> Int? {
+        let whereOf: (PlanKind, String?) -> Int? = { k, who in
             eff.first { $0.kind == k.code && (!k.multi || $0.who == who) }.map { Int($0.cell) }
         }
         let head = names[i].prefix(1).uppercased() + names[i].dropFirst()
@@ -1796,11 +1796,11 @@ private struct PlanCellSheet: View {
                     Text(head + (st.map { ". \($0.good ? "Phía tốt" : "Phía chưa hợp") theo tuổi chủ nhà: \($0.meaning)." } ?? ". Bát Trạch không tô sao ô giữa."))
                         .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
                     if HuongHopTuoi.shared.FRONT.map({ $0.int32Value }).contains(Int32(i)) {
-                        let w = whereOf(.cua)
+                        let w = whereOf(.cua, nil)
                         row(.cua, "Cửa chính", w == i, w.flatMap { $0 != i ? $0 : nil }, names) { toggle(.cua, nil) }
                     }
                     ForEach([PlanKind.bep, PlanKind.tho], id: \.self) { k in
-                        let w = whereOf(k)
+                        let w = whereOf(k, nil)
                         row(k, k.label, w == i, w.flatMap { $0 != i ? $0 : nil }, names) { toggle(k, nil) }
                     }
                     ForEach([PlanKind.ngu, PlanKind.lam], id: \.self) { k in

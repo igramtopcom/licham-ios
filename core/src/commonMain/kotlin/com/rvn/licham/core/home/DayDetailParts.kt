@@ -173,3 +173,6 @@ object DayDetailParts {
         }
     }
 }
+
+/** Số việc xem ngày (trừ "Tốt xấu chung"): nhãn "Tất cả N việc" ở thẻ Ngày tốt 2 tuần tới. */
+fun taskCount(): Int = Purpose.entries.size - 1

@@ -81,6 +81,14 @@ struct HolidayPageView: View {
                             Text(t).font(LAType.secondary).foregroundColor(LAColor.ink).lineSpacing(LAType.spacing(16))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
+                        // Đoạn nói về xông đất (Giao thừa, Tết): đọc xong là làm được ngay, không phải tự đi tìm.
+                        if s.paragraphs.contains(where: { $0.localizedCaseInsensitiveContains("xông đất") }) {
+                            VStack(spacing: 0) {
+                                toolRow("SoTet", "Sổ Tết", "Việc Tết theo phong tục, từ 23 tháng Chạp đến Rằm tháng Giêng") { SoTetView() }
+                                Hairline()
+                                toolRow("XongDat", "Chọn tuổi xông đất", "Tìm tuổi hợp gia chủ để nhờ người trước Tết") { XongDatView() }
+                            }
+                        }
                     }
                 }
                 .card()
@@ -100,6 +108,22 @@ struct HolidayPageView: View {
             }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 28)
         }
+    }
+
+    private func toolRow<D: View>(_ icon: String, _ title: String, _ sub: String, @ViewBuilder dest: @escaping () -> D) -> some View {
+        NavigationLink { dest() } label: {
+            HStack(spacing: 12) {
+                AppIcon(icon: .flat(icon), tone: .thoCung, box: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                    Text(sub).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.ink3)
+            }
+            .padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func dateRow(days: Int, lunar: Bool, ink: Color) -> some View {

@@ -6,6 +6,8 @@ import LichAmCore
 struct DayDetailView: View {
     @State var jd: Int32
     let todayJd: Int32
+    /// Mở từ "Xem một ngày" có chọn việc: thẻ đầu trả lời việc đó (mã Purpose); "Xem chung" thì bỏ.
+    @State var askCode: String? = nil
     @State private var picking = false
     /// Thẻ ngày đã cuộn khuất: thanh trên đổi sang dạng gọn (ngày, can chi, mức đánh giá).
     @State private var compact = false
@@ -19,6 +21,9 @@ struct DayDetailView: View {
     @State private var recentYears: [Int] = []
     @State private var otherAge = false
     @State private var editBirth = false
+    @State private var adding = false
+    @State private var thayQ: String? = nil
+    @ObservedObject private var events = EventStore.shared
 
     private static let weekdays = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"]
     private static let weekdaysShort = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
@@ -36,6 +41,11 @@ struct DayDetailView: View {
                         .background(GeometryReader { g in
                             Color.clear.preference(key: DateCardBottom.self, value: g.frame(in: .named("detail")).maxY)
                         })
+                    if let code = askCode {
+                        DetailPurposeCard(c: PurposeCardUi.shared.of(purpose: Purpose.companion.ofCode(code: code), year: (mine ? shownYear : nil).map { KotlinInt(int: Int32($0)) },
+                                                                       jd: jd, today: todayJd),
+                                          purposeCode: code, onDay: { jd = $0 }, onClose: { withAnimation { askCode = nil } })
+                    }
                     DetailSummaryCard(d: d, p: p, mine: $mine,
                                       ages: profile.birthYear.map { by in
                                           AnyView(DetailAgeChips(mine: by, shown: shownYear ?? by, recents: recentYears,
@@ -51,6 +61,7 @@ struct DayDetailView: View {
                     DetailHoursCard(d: d).id("hours")
                     DetailTravelCard(d: d, p: mp, today: todayJd, onDay: { jd = $0 }).id("travel")
                     DetailLookupCard(d: d, p: p, mine: mine).id("lookup")
+                    HomeAskCard(sheet: HomeSheets.shared.of(jd: jd, todayJd: todayJd, hour: AppZone.hour())) { thayQ = $0 }.id("ask")
                     Text("Thông tin mang tính tham khảo theo lịch truyền thống.")
                         .font(LAType.label).foregroundColor(LAColor.ink3)
                         .frame(maxWidth: .infinity).padding(.top, 4)
@@ -106,7 +117,9 @@ struct DayDetailView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Chọn ngày, đang xem \(d.info.solar.day) tháng \(d.info.solar.month)")
             }
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                Button { adding = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Thêm sự kiện vào ngày này")
                 ShareLink(item: shareText(d)) { Image(systemName: "square.and.arrow.up") }
                     .accessibilityLabel("Chia sẻ ngày này")
             }
@@ -118,6 +131,10 @@ struct DayDetailView: View {
         }
         .sheet(isPresented: $editBirth) { EditProfileSheet() }
         .sheet(item: $reading) { r in PrayerSheet(id: r.id, jd: jd, tab: r.tab) }
+        .sheet(isPresented: $adding) { EventEditSheet(initial: nil, preset: nil, presetJd: jd) { events.save($0) } }
+        .navigationDestination(isPresented: Binding(get: { thayQ != nil }, set: { if !$0 { thayQ = nil } })) {
+            ThayView(initial: thayQ, screen: "Chi tiết ngày", extra: { [jd, todayJd] in "Đang xem chi tiết ngày:\n" + ThayCore.shared.dayText(jd: jd, today: todayJd) })
+        }
         .environment(\.tone, tone)
         .tint(tone.acc)
     }
@@ -443,7 +460,7 @@ struct DetailSummaryCard: View {
             }
         }
         .card()
-        .sheet(isPresented: $gradeInfo) { GradeInfoSheet() }
+        .sheet(isPresented: $gradeInfo) { GradeInfoSheet(onExplain: { gradeInfo = false; withAnimation { howOpen = true } }) }
         .sheet(isPresented: $editBirth) { EditProfileSheet() }
     }
 
@@ -631,6 +648,68 @@ struct DetailTasksCard: View {
             ExpandButton(text: all ? "Thu gọn" : "Xem đủ \(items.count) việc", open: all) {
                 withAnimation(.easeInOut(duration: 0.2)) { all.toggle() }
             }
+        }
+        .card()
+    }
+}
+
+// MARK: - Việc đã hỏi (PurposeCard Android)
+
+/// Thẻ "<việc> ngày này": kết luận, lý do, giờ, hướng, ngày gần đó tốt hơn, nút tìm ngày khác (lời ở core PurposeCardUi).
+struct DetailPurposeCard: View {
+    let c: PurposeCardUi.Card
+    let purposeCode: String
+    let onDay: (Int32) -> Void
+    let onClose: () -> Void
+    @Environment(\.tone) private var tone
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionTitle(text: c.title)
+                Spacer(minLength: 8)
+                Button("Xem chung", action: onClose).font(LAType.secondaryStrong).foregroundColor(tone.acc).buttonStyle(.plain).frame(minHeight: 44).fixedSize()
+            }
+            .padding(.vertical, -8)
+            HStack(spacing: 8) {
+                Circle().fill(c.avoid ? LAColor.red : LAColor.grade(c.grade.ordinal)).frame(width: 10, height: 10)
+                Text(c.verdict).font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+            }
+            Text(c.headline).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+            Text(c.ageLine).font(LAType.label).foregroundColor(LAColor.ink3)
+            ForEach(c.lines, id: \.self) { t in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("•").font(LAType.secondary).foregroundColor(LAColor.ink3)
+                    Text(t).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let k = c.kimLau { Text(k).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+            if let h = c.hours { Text(h).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true) }
+            if let d = c.dirs { Text(d).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+            if !c.better.isEmpty {
+                Text("Ngày gần đó tốt hơn").font(LAType.label).foregroundColor(LAColor.ink3)
+                FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
+                    ForEach(c.better, id: \.jd) { b in
+                        Button { onDay(b.jd) } label: {
+                            Text(b.label).font(LAType.labelStrong).foregroundColor(tone.acc)
+                                .padding(.horizontal, 12).frame(minHeight: 44)
+                                .overlay(Capsule().stroke(LAColor.accLine, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Xem ngày này")
+                    }
+                }
+                if let bh = c.betterHours { Text(bh).font(LAType.secondary).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true) }
+            }
+            NavigationLink { PickDaysView(purpose: Purpose.companion.ofCode(code: purposeCode)) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "calendar").font(.system(size: 16, weight: .semibold))
+                    Text(c.findLabel).font(LAType.secondaryStrong)
+                }
+                .foregroundColor(tone.acc).frame(maxWidth: .infinity, minHeight: 52)
+                .overlay(Capsule().stroke(LAColor.accLine, lineWidth: 1.5))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
         }
         .card()
     }
@@ -891,6 +970,16 @@ struct DetailTravelCard: View {
         if let n = d.dirs.note {
             Text(n).font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
         }
+        NavigationLink { CompassView(start: "travel:\(d.info.jd)") } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "safari").font(.system(size: 18))
+                Text("Xem trên la bàn").font(LAType.secondaryStrong)
+            }
+            .foregroundColor(tone.acc).frame(maxWidth: .infinity, minHeight: 52)
+            .overlay(Capsule().stroke(LAColor.accLine, lineWidth: 1.5))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
         if let x = d.xuatHanh {
             Hairline()
             VStack(alignment: .leading, spacing: 2) {
@@ -1084,40 +1173,36 @@ struct LookupRowView: View {
 struct DetailDatePicker: View {
     let jd: Int32
     let onPick: (Int32) -> Void
-    @State private var date = Date()
+    @State private var sel: Int32
     @Environment(\.dismiss) private var dismiss
+
+    init(jd: Int32, onPick: @escaping (Int32) -> Void) {
+        self.jd = jd
+        self.onPick = onPick
+        _sel = State(initialValue: jd)
+    }
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                DatePicker("Ngày", selection: $date, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .environment(\.locale, Locale(identifier: "vi_VN"))
-                let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
-                let j = LunarCalendar.shared.jdFromDate(day: Int32(c.day!), month: Int32(c.month!), year: Int32(c.year!))
-                let l = LunarCalendar.shared.jdToLunar(dayNumber: j, timeZone: 7.0)
-                Text("Âm lịch: \(l.day)/\(l.month)\(l.isLeap ? " nhuận" : "")/\(String(l.year))").font(LAType.secondary).foregroundColor(LAColor.lunar)
-                Spacer(minLength: 0)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    DayPickBody(sel: $sel)
+                    let s = LunarCalendar.shared.jdToDate(jd: sel)
+                    Button { onPick(sel); dismiss() } label: {
+                        Text("Xem ngày \(s.day)/\(s.month)/\(String(s.year))").font(LAType.bodyStrong).foregroundColor(.white)
+                            .frame(maxWidth: .infinity, minHeight: 52).background(Capsule().fill(LAColor.accFill))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(16)
             }
-            .padding(16)
             .background(LAColor.paper.ignoresSafeArea())
             .navigationTitle("Chọn ngày")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Hủy") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Xem ngày này") {
-                        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
-                        onPick(LunarCalendar.shared.jdFromDate(day: Int32(c.day!), month: Int32(c.month!), year: Int32(c.year!)))
-                        dismiss()
-                    }
-                    .font(LAType.bodyStrong)
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("Hôm nay") { onPick(AppZone.todayJd()); dismiss() } }
             }
         }
         .presentationDetents([.large])
-        .onAppear {
-            let s = LunarCalendar.shared.jdToDate(jd: jd)
-            date = Calendar(identifier: .gregorian).date(from: DateComponents(year: Int(s.year), month: Int(s.month), day: Int(s.day), hour: 12)) ?? Date()
-        }
     }
 }

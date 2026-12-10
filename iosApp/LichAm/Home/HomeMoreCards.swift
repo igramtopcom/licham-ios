@@ -105,6 +105,7 @@ final class HolidayReminderStore: ObservableObject {
 struct UpcomingCardView: View {
     let rows: [UpcomingRow]
     var fromToday = false
+    var onAdd: () -> Void = {}
     @ObservedObject private var store = HolidayReminderStore.shared
     @ObservedObject private var events = EventStore.shared
     @Environment(\.dynamicTypeSize) private var dts
@@ -112,7 +113,15 @@ struct UpcomingCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionTitle(text: fromToday ? "Sắp tới (tính từ hôm nay)" : "Sắp tới").padding(.bottom, 8)
+            HStack(alignment: .firstTextBaseline) {
+                SectionTitle(text: fromToday ? "Sắp tới (tính từ hôm nay)" : "Sắp tới")
+                Spacer(minLength: 8)
+                Button(action: onAdd) {
+                    Text("+ Thêm sự kiện").font(LAType.secondaryStrong).foregroundColor(LAColor.acc).padding(.horizontal, 4).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain).fixedSize()
+            }
+            .padding(.top, -8)
             ForEach(Array(rows.enumerated()), id: \.offset) { i, e in
                 if i > 0 { Rectangle().fill(LAColor.line2).frame(height: 1) }
                 row(e)
@@ -236,6 +245,7 @@ struct PeachSprig: View {
 /// Thẻ "Ngày tốt 2 tuần tới" (ChartCard Android): cột điểm 14 ngày cuộn ngang, chú thích màu, 3 ngày gợi ý.
 struct ChartCardView: View {
     let chart: ChartView
+    var onPick: (String) -> Void = { _ in }
     let onDay: (Int32) -> Void
     @Environment(\.dynamicTypeSize) private var dts
 
@@ -274,9 +284,23 @@ struct ChartCardView: View {
             Rectangle().fill(LAColor.line2).frame(height: 1)
             let n = chart.top3.count
             let what = !chart.personal ? "ngày tốt nhất" : chart.strict ? "ngày hợp tuổi nhất" : "ngày tốt cho bạn"
-            Text(n >= 2 ? "\(n) \(what)" : what.prefix(1).uppercased() + what.dropFirst()).font(LAType.secondary).foregroundColor(LAColor.ink2)
+            HStack {
+                Text(n >= 2 ? "\(n) \(what)" : what.prefix(1).uppercased() + what.dropFirst()).font(LAType.secondary).foregroundColor(LAColor.ink2)
+                Spacer(minLength: 8)
+                if chart.personal {
+                    Button { onPick("TOT_XAU_CHUNG") } label: {
+                        HStack(spacing: 2) {
+                            Text("Tìm thêm").font(LAType.secondaryStrong)
+                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold))
+                        }
+                        .foregroundColor(LAColor.acc).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).fixedSize()
+                }
+            }
+            .padding(.vertical, chart.personal ? -8 : 0)
             if chart.top3.isEmpty {
-                Text(chart.personal ? "Hai tuần tới chưa có ngày Tốt không vướng gì với tuổi bạn."
+                Text(chart.personal ? "Hai tuần tới chưa có ngày Tốt không vướng gì với tuổi bạn. Bấm Tìm thêm để xem xa hơn."
                      : "Hai tuần tới chưa có ngày Tốt không vướng ngày kỵ.")
                     .font(LAType.secondary).foregroundColor(LAColor.ink2)
             } else if dts >= .xxxLarge {
@@ -284,6 +308,27 @@ struct ChartCardView: View {
             } else {
                 HStack(alignment: .top, spacing: 8) { ForEach(Array(chart.top3.enumerated()), id: \.offset) { _, d in tile(d) } }
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            Rectangle().fill(LAColor.line2).frame(height: 1)
+            HStack {
+                Text("Tìm ngày tốt cho việc").font(LAType.secondary).foregroundColor(LAColor.ink3)
+                Spacer(minLength: 8)
+                Button { onPick("TOT_XAU_CHUNG") } label: {
+                    Text("Tất cả \(DayDetailPartsKt.taskCount()) việc").font(LAType.secondaryStrong).foregroundColor(LAColor.acc)
+                        .padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).fixedSize()
+            }
+            .padding(.vertical, -8)
+            FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
+                ForEach([("Cưới hỏi", "CUOI_HOI"), ("Khai trương", "KHAI_TRUONG"), ("Động thổ", "DONG_THO")], id: \.1) { p in
+                    Button { onPick(p.1) } label: {
+                        Text(p.0).font(LAType.secondaryMedium).foregroundColor(LAColor.acc)
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(Capsule().fill(LAColor.accContainer))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
         .card()
@@ -436,6 +481,7 @@ struct HomeShortcutsRow: View {
 /// Mời người chưa khai năm sinh: xem ngày hợp tuổi, vận hạn năm nay. Chỉ lưu trên máy.
 struct HomeGuestCard: View {
     let onEnter: () -> Void
+    var onBackup: (() -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Ngày này có hợp tuổi bạn?").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
@@ -448,6 +494,19 @@ struct HomeGuestCard: View {
             }
             .buttonStyle(.plain)
             Text("Không cần tài khoản · chỉ lưu trên máy bạn").font(LAType.label).foregroundColor(LAColor.ink3).frame(maxWidth: .infinity)
+            if let backup = onBackup {
+                Hairline()
+                Button(action: backup) {
+                    HStack(spacing: 4) {
+                        (Text("Đã dùng Lịch Âm ở máy cũ? ") + Text("Mở tệp sao lưu").font(LAType.secondaryStrong).foregroundColor(LAColor.acc))
+                            .font(LAType.secondary).foregroundColor(LAColor.ink2).frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.acc)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Mở tệp sao lưu")
+            }
         }
         .card()
     }

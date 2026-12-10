@@ -93,7 +93,10 @@ struct UtilitiesView: View {
                 else if code == "laban:house" { CompassView(start: "measure", returnsHouse: true) }
                 else if code.hasPrefix("laban:spot:") { CompassView(start: "measure", returnsHouse: true, spotRoom: String(code.dropFirst(11))) }
                 else if code.hasPrefix("laban:") { CompassView(start: String(code.dropFirst(6))) }
-                else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
+                else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4).split(separator: ":").first ?? "") {
+                    let parts = code.split(separator: ":")
+                    DayDetailView(jd: jd, todayJd: AppZone.todayJd(), askCode: parts.count > 2 ? String(parts[2]) : nil)
+                }
                 else if code.hasPrefix("huong:") { HuongView(roomCode: String(code.dropFirst(6))) }
                 else if code.hasPrefix("vk:") { VanKhanCategoryView(key: String(code.dropFirst(3))) }
                 else { PickDaysView(purpose: Purpose.companion.ofCode(code: code)) }
@@ -102,9 +105,9 @@ struct UtilitiesView: View {
                 if let r = n.object as? String { path = [r] }
             }
             .sheet(isPresented: $checking) {
-                CheckDaySheet(today: today) { jd in
+                CheckDaySheet(today: today) { jd, code in
                     checking = false
-                    path.append("day:\(jd)")
+                    path.append("day:\(jd)" + (code.map { ":" + $0 } ?? ""))
                 }
             }
             .alert(soonName.map { "\($0) sắp có trên iPhone" } ?? "", isPresented: Binding(get: { soonName != nil }, set: { if !$0 { soonName = nil } })) {
@@ -804,30 +807,47 @@ enum HubSearch {
 
 // MARK: - Xem một ngày
 
-/// Chọn một ngày bất kỳ rồi mở Chi tiết ngày (CheckDaySheet Android, bản gọn: chọn ngày dương, thấy ngay ngày âm).
+/// Chọn một ngày bất kỳ rồi mở Chi tiết ngày (CheckDaySheet Android): hỏi việc trước (chip, cùng bộ việc của bộ chấm), rồi mở
+/// Chi tiết ngày với thẻ đầu trả lời việc đó. "Chung" thì mở như thường.
 struct CheckDaySheet: View {
     let today: Int32
-    let onPick: (Int32) -> Void
-    @State private var date = Date()
+    /// (jd, mã việc hoặc nil khi xem chung).
+    let onPick: (Int32, String?) -> Void
+    @State private var sel: Int32
+
+    init(today: Int32, onPick: @escaping (Int32, String?) -> Void) {
+        self.today = today
+        self.onPick = onPick
+        _sel = State(initialValue: today)
+    }
+    @State private var code = "TOT_XAU_CHUNG"
+    @State private var more = false
     @Environment(\.dismiss) private var dismiss
 
-    private var jd: Int32 {
-        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
-        return LunarCalendar.shared.jdFromDate(day: Int32(c.day!), month: Int32(c.month!), year: Int32(c.year!))
-    }
+    private var jd: Int32 { sel }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    DatePicker("Ngày", selection: $date, displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                        .tint(LAColor.acc)
-                        .environment(\.locale, Locale(identifier: "vi_VN"))
+                    Text("Xem cho việc gì?").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                    let main = PurposeCardUi.shared.mainPurposes()
+                    let inMain = main.contains { $0.code == code }
+                    FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
+                        ForEach(more || !inMain ? PurposeCardUi.shared.allPurposes() : main, id: \.code) { p in
+                            AgeChip(text: p.code == "TOT_XAU_CHUNG" ? "Chung" : p.shortName, on: p.code == code) { code = p.code }
+                        }
+                        if !more && inMain {
+                            Button("Việc khác") { more = true }.font(LAType.labelStrong).foregroundColor(LAColor.acc).buttonStyle(.plain)
+                                .padding(.horizontal, 10).frame(minHeight: 44)
+                        }
+                    }
+                    DayPickBody(sel: $sel, purposeCode: code == "TOT_XAU_CHUNG" ? nil : code, markYear: ProfileStore.shared.birthYear)
                     Text("Âm lịch: \(HubText.shared.lunarLine(jd: jd))")
                         .font(LAType.secondary).foregroundColor(LAColor.lunar)
-                    Button { onPick(jd) } label: {
-                        Text("Xem ngày này").font(LAType.bodyStrong).foregroundColor(.white)
+                    let chosen: Purpose? = code == "TOT_XAU_CHUNG" ? nil : Purpose.companion.ofCode(code: code)
+                    Button { onPick(jd, chosen?.code) } label: {
+                        Text("Xem ngày này" + (chosen.map { " cho \($0.shortName.lowercased())" } ?? "")).font(LAType.bodyStrong).foregroundColor(.white)
                             .frame(maxWidth: .infinity, minHeight: 52)
                             .background(Capsule().fill(LAColor.accFill))
                     }
@@ -840,11 +860,6 @@ struct CheckDaySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }
         }
-        .onAppear {
-            let s = LunarCalendar.shared.jdToDate(jd: today)
-            if let d = Calendar(identifier: .gregorian).date(from: DateComponents(year: Int(s.year), month: Int(s.month), day: Int(s.day), hour: 12)) {
-                date = d
-            }
-        }
+
     }
 }

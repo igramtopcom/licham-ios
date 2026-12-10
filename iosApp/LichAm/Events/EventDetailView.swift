@@ -15,6 +15,48 @@ struct EventDetailView: View {
 
     private var today: Int32 { AppZone.todayJd() }
 
+    /// Chi giờ ban ngày xếp trước (DAY_FIRST Android): Tỵ Ngọ Mùi Thìn Thân Mão Dậu Tuất Dần Hợi Tý Sửu.
+    private static let dayFirst = ["Tỵ", "Ngọ", "Mùi", "Thìn", "Thân", "Mão", "Dậu", "Tuất", "Dần", "Hợi", "Tý", "Sửu"]
+
+    /// Ngày giỗ, sinh nhật, kỷ niệm, cúng lễ là ngày cố định: chỉ giờ tốt trong ngày (chấm "không tốt" chỉ làm người xem lo).
+    /// Việc khác: ngày đó có tốt không.
+    @ViewBuilder private func dayCard(_ e: UserEvent, _ n: Int32) -> some View {
+        let sh = HomeSheets.shared.of(jd: n, todayJd: n + 1, hour: 12)
+        let s = LunarCalendar.shared.jdToDate(jd: n)
+        let l = LunarCalendar.shared.jdToLunar(dayNumber: n, timeZone: 7.0)
+        let lunarText = "\(l.day)/\(l.month)\(l.isLeap ? " nhuận" : "") âm"
+        let fixed = e.type == .gio || e.type == .sinhNhat || e.type == .kyNiem || e.type == .cungLe
+        VStack(alignment: .leading, spacing: 8) {
+            if fixed {
+                SectionTitle(text: e.type == .gio || e.type == .cungLe ? "Giờ tốt để cúng" : "Giờ tốt trong ngày")
+                Text("Giờ hoàng đạo ngày \(s.day)/\(s.month) (\(lunarText)), giờ ban ngày xếp trước:")
+                    .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                FlowLayout(hSpacing: 8, vSpacing: 8, center: false) {
+                    ForEach(sh.hours.sorted { (Self.dayFirst.firstIndex(of: $0.name) ?? 99) < (Self.dayFirst.firstIndex(of: $1.name) ?? 99) }, id: \.name) { h in
+                        HStack(spacing: 4) {
+                            Text(h.name).font(LAType.secondaryStrong).foregroundColor(LAColor.lunar)
+                            Text(h.range).font(LAType.secondary).foregroundColor(LAColor.ink2)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(LAColor.paper2))
+                    }
+                }
+                Text("Giờ cúng tùy nếp nhà. Giờ hoàng đạo chỉ để tham khảo.").font(LAType.label).foregroundColor(LAColor.ink3)
+            } else {
+                SectionTitle(text: "Ngày \(s.day)/\(s.month) (\(l.day)/\(l.month) âm) có tốt không?")
+                HStack(spacing: 12) {
+                    GradeRing(segments: Int(sh.gradeSegments), level: sh.gradeLevel, size: 44)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("ĐÁNH GIÁ NGÀY").font(LAType.caps).kerning(0.6).foregroundColor(LAColor.ink3)
+                        Text(sh.gradeTitle).font(LAType.scoreLabel).foregroundColor(LAColor.ink)
+                    }
+                }
+                Text(sh.reason).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .card()
+    }
+
     var body: some View {
         Group {
             if let e = store.event(id: id) { content(e) } else {
@@ -104,6 +146,8 @@ struct EventDetailView: View {
                     }
                 }
                 .card()
+
+                if let n = next { dayCard(e, n) }
 
                 if let n = next {
                     NavigationLink(value: EventRoute.day(n)) {

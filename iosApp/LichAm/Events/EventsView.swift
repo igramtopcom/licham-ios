@@ -74,6 +74,15 @@ struct EventsView: View {
                             .card()
                         }
                     }
+                    NavigationLink { EventSettingsView() } label: {
+                        HStack {
+                            Text("Cài đặt nhắc").font(LAType.secondary).foregroundColor(LAColor.ink2)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.ink3)
+                        }
+                        .padding(.horizontal, 4).frame(minHeight: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     if let t = toast {
                         Text(t).font(LAType.label).foregroundColor(LAColor.ink2).padding(.horizontal, 4).transition(.opacity)
                     }

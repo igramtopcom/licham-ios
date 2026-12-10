@@ -153,6 +153,7 @@ enum LeInk {
 /// Thẻ hôm trước ngày lễ (EveCard Android): nhiều nhà cúng từ tối hôm trước, nhắc lễ vật cần chuẩn bị.
 struct EveCardView: View {
     let eve: SheetEve
+    var onOpen: (() -> Void)? = nil
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 16)
@@ -165,6 +166,14 @@ struct EveCardView: View {
                 }
             }
             Text(eve.prepare).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            if let open = onOpen {
+                Button(action: open) {
+                    Text("Xem lễ vật, văn khấn").font(LAType.secondaryStrong).foregroundColor(LeInk.on)
+                        .padding(.horizontal, 18).frame(minHeight: 48)
+                        .background(Capsule().fill(LeInk.button))
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)

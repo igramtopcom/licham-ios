@@ -152,7 +152,40 @@ object PickPages {
     /** Có lọc tháng 7 âm mặc định không (việc cưới, nhà cửa…). */
     fun avoid7Default(purpose: Purpose): Boolean = Picks.profile(purpose).month7Filter
 
+    /** Một ô của bảng "Chọn một tháng" (RangeSheet Android): chỉ số tháng trong kế hoạch, số ngày tốt, tháng 7 âm, có Tết. */
+    data class MonthCell(val index: Int, val year: Int, val month: Int, val count: Int, val dim: Boolean, val tet: Boolean)
+
+    /** Các ô tháng cho bảng chọn tháng; [header]: "12 tháng tới · 40 ngày tốt". Lưới chia theo năm dương khi kế hoạch qua hai năm. */
+    fun monthCells(p: PickPlan, avoid7: Boolean, weekendOnly: Boolean): List<MonthCell> {
+        val ok: (PickDay) -> Boolean = { it.good && Picks.visible(it, avoid7) && (!weekendOnly || it.weekend) }
+        return p.months.mapIndexed { i, mm ->
+            val tet = p.years.any { y -> Picks.lunarNewYear(y.lunarYear)?.let { it in mm.firstJd..mm.lastJd && it > p.days.first().jd } == true }
+            MonthCell(i, mm.year, mm.month, p.inMonth(mm).count(ok), avoid7 && p.mostlyMonth7(mm), tet)
+        }
+    }
+
+    fun monthHeader(p: PickPlan, avoid7: Boolean, weekendOnly: Boolean): String {
+        val ok: (PickDay) -> Boolean = { it.good && Picks.visible(it, avoid7) && (!weekendOnly || it.weekend) }
+        return "${p.months.size} tháng tới · ${p.days.count(ok)} ${if (weekendOnly) "cuối tuần tốt" else "ngày tốt"}"
+    }
+
+    /** Có lối "Chọn tháng bất kỳ" (việc nhỏ không có). */
+    fun monthsOffered(p: PickPlan): Boolean = p.profile.tier != Picks.Tier.MINOR
+
+    /** Nhãn chip tháng đang xem ("Tháng 3/2027") khi [range] là "m:<chỉ số>", không thì null. */
+    fun monthLabel(p: PickPlan, range: String): String? =
+        range.takeIf { it.startsWith("m:") }?.removePrefix("m:")?.toIntOrNull()?.let { p.months.getOrNull(it) }?.let { "Tháng ${it.month}/${it.year}" }
+
     fun page(p: PickPlan, persons: List<Person>, today: Int, range: String, avoid7: Boolean, weekendOnly: Boolean, full0: Boolean): PickPage {
+        // Xem một tháng ("m:<chỉ số>"): chỉ các ngày trong tháng đó; hàng mốc giữ số đếm của cả kế hoạch, không mốc nào được chọn.
+        if (range.startsWith("m:")) {
+            val m = range.removePrefix("m:").toIntOrNull()?.let { p.months.getOrNull(it) }
+            if (m != null && p.inMonth(m).isNotEmpty()) {
+                val inner = page(p.copy(days = p.inMonth(m)), persons, today, "", avoid7, weekendOnly, full0)
+                val outer = page(p, persons, today, defaultSpan(p.purpose, full0), avoid7, weekendOnly, full0)
+                return inner.copy(spans = outer.spans, span = range)
+            }
+        }
         val purpose = p.purpose
         val prof = p.profile
         val full = full0 || freeAlways(purpose)

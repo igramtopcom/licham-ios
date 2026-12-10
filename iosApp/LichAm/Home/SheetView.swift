@@ -161,7 +161,9 @@ struct SheetFace: View {
             }
         }
         .onChange(of: sheet.jd) { _ in note = 0 }
-        .sheet(isPresented: $showGradeInfo) { GradeInfoSheet() }
+        .sheet(isPresented: $showGradeInfo) {
+            GradeInfoSheet(onExplain: { showGradeInfo = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onDetail() } })
+        }
     }
 
     // MARK: gáy
@@ -738,6 +740,8 @@ struct PageCurl: View {
 
 /// Bảng "Về đánh giá ngày" (GradeInfoSheet, GradeInfo.kt Android): cách tổng hợp riêng của Lịch Âm, 5 mức, phần theo tuổi.
 struct GradeInfoSheet: View {
+    /// Mở phần giải thích cho đúng ngày đang xem (Trang chủ: Chi tiết ngày; Chi tiết ngày: "Vì sao ngày này…").
+    var onExplain: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     private let levels: [(String, Int32)] = [("Rất tốt", 4), ("Tốt", 3), ("Bình thường", 2), ("Cân nhắc", 1), ("Nên tránh", 0)]
 
@@ -762,6 +766,18 @@ struct GradeInfoSheet: View {
                     (Text("Theo tuổi: ").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
                         + Text("khi bạn nhập năm sinh, Lịch Âm xét thêm quan hệ giữa tuổi bạn và ngày (thiên can, địa chi, nạp âm). Một ngày có thể “Bình thường” với mọi người nhưng “Cân nhắc” với tuổi bạn."))
                     Text("Đánh giá mang tính tham khảo, giúp bạn sắp xếp việc cho thuận. Việc hệ trọng, bạn nên cân nhắc thêm hoàn cảnh thực tế.")
+                    if let explain = onExplain {
+                        Button(action: explain) {
+                            HStack(spacing: 4) {
+                                Text("Xem giải thích cho ngày này").font(LAType.bodyStrong)
+                                Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold))
+                            }
+                            .foregroundColor(LAColor.acc).frame(maxWidth: .infinity, minHeight: 52)
+                            .overlay(Capsule().stroke(LAColor.accLine, lineWidth: 1))
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .font(LAType.secondary).foregroundColor(LAColor.ink2)
                 .fixedSize(horizontal: false, vertical: true)

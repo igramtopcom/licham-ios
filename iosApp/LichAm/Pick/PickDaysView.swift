@@ -22,6 +22,8 @@ struct PickDaysView: View {
     @State private var plusOpen = false
     /// Kiểm tra một ngày tự chọn; ngày thi đã định (Thi cử, tối đa 3, lưu trên máy); giới tính xem sao hạn.
     @State private var checking = false
+    @State private var infoOpen = false
+    @State private var monthOpen = false
     @State private var pickingExam = false
     @AppStorage("pick.examDates") private var examDates = ""
     @State private var starFemale: Bool?
@@ -97,6 +99,31 @@ struct PickDaysView: View {
                         .id("houseyears")
                 }
                 if yearsOn {
+                    if years != nil {
+                        NavigationLink {
+                            ThayView(screen: PickThay.shared.screen(purpose: purpose),
+                                     suggestions: ["Nên cưới năm nay hay năm sau?"] + Array(PickThay.shared.ASK.prefix(2)),
+                                     extra: { [purpose, persons, range, today, avoid7, weekendOnly] in
+                                         PickThay.shared.pickThayContext(purpose: purpose, persons: persons, plan: nil, range: range, today: today,
+                                                                         avoid7: avoid7, weekendOnly: weekendOnly)
+                                     })
+                        } label: {
+                            HStack(spacing: 12) {
+                                ThayAvatar(size: 40)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Hỏi Thầy về năm cưới").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                                    Text("Thầy đã thấy hai tuổi và các năm dưới đây").font(LAType.label).foregroundColor(LAColor.ink2)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.ink3)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 56)
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LAColor.accContainer))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Hỏi Thầy Lão Đại")
+                    }
                     if let y = years {
                         PickYearsCard(b: y, engagement: purpose.code == "DINH_HON", dongChi: $dongChi,
                                       onYear: purpose.code == "CUOI_HOI" && full ? { ly in
@@ -144,6 +171,19 @@ struct PickDaysView: View {
         }
         .background(LAColor.bg.ignoresSafeArea())
         .navigationTitle(PurposeCatalog.shared.screenTitle(p: purpose))
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { infoOpen = true } label: { Image(systemName: "info.circle") }.accessibilityLabel("Cách tính")
+            }
+        }
+        .sheet(isPresented: $infoOpen) { PickInfoSheet(purpose: purpose, hasAge: !planPersons.isEmpty) }
+        .sheet(isPresented: $monthOpen) {
+            if let pl = plan {
+                PickMonthSheet(plan: pl, range: range, weekendOnly: weekendOnly, avoid7: $avoid7) { r in
+                    range = r; expanded = []; avoidOpen = false; monthOpen = false
+                }
+            }
+        }
         // Thầy nổi: biết việc đang chọn, tuổi đang xét và các ngày tốt trên màn.
         .thayFloat(PickThay.shared.screen(purpose: purpose), suggestions: PickThay.shared.ASK, extra: {
             PickThay.shared.pickThayContext(purpose: purpose, persons: persons, plan: planKey == key ? plan : nil, range: range, today: today,
@@ -579,7 +619,13 @@ struct PickDaysView: View {
             .id("slip")
         }
         if let t = page.inviteTitle, let b = page.inviteBody { PlusInviteCard(title: t, text: b) { plusOpen = true } }
-        Text(page.foot).font(LAType.label).foregroundColor(LAColor.ink3).padding(.horizontal, 4).padding(.top, 4)
+        Button { infoOpen = true } label: {
+            (Text(page.foot + " ") + Text("Cách tính ›").font(LAType.labelStrong).foregroundColor(LAColor.acc))
+                .font(LAType.label).foregroundColor(LAColor.ink3).multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).padding(.horizontal, 4).padding(.top, 4)
+        .accessibilityHint("Xem cách tính")
     }
 
     /// Thẻ việc nhà (đặt bếp, kê giường): xét gì, câu an toàn, cách làm theo lệ, lối sang Xem hướng.
@@ -704,6 +750,39 @@ struct PickDaysView: View {
                     }
                 }
                 .padding(.horizontal, 2)
+            }
+            if let pl = plan, PickPages.shared.monthsOffered(p: pl) {
+                if let ml = PickPages.shared.monthLabel(p: pl, range: range) {
+                    HStack(spacing: 8) {
+                        Button { monthOpen = true } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "calendar").font(.system(size: 14, weight: .semibold))
+                                Text(ml).font(LAType.secondaryStrong)
+                            }
+                            .foregroundColor(.white).padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(Capsule().fill(LAColor.accFill))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Chọn tháng khác")
+                        Button { range = PickPages.shared.defaultSpan(purpose: purpose, full: full); expanded = [] } label: {
+                            Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.ink2)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Bỏ chọn tháng")
+                    }
+                } else {
+                    Button { if full { monthOpen = true } else { plusOpen = true } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: full ? "calendar" : "lock.fill").font(.system(size: 13, weight: .semibold))
+                            Text("Chọn tháng bất kỳ").font(LAType.secondaryStrong)
+                        }
+                        .foregroundColor(LAColor.acc).padding(.horizontal, 14).frame(minHeight: 44)
+                        .overlay(Capsule().stroke(LAColor.accLine, lineWidth: 1))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             HStack(spacing: 8) {
                 if page.weekendFilter { chip("Chỉ cuối tuần", weekendOnly) { weekendOnly.toggle() } }
@@ -1103,5 +1182,95 @@ struct KimLauSheet: View {
         .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
         .presentationDetents([.medium, .large])
         .background(LAColor.paper.ignoresSafeArea())
+    }
+}
+
+/// Bảng "Cách xem ngày …" (InfoSheet Android): chấm theo gì, tuổi, Kim Lâu, ngày không chọn, giờ, lời dặn.
+struct PickInfoSheet: View {
+    let purpose: Purpose
+    let hasAge: Bool
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(PickInfo.shared.title(purpose: purpose)).font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                    ForEach(PickInfo.shared.lines(purpose: purpose, hasAge: hasAge), id: \.self) { t in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Circle().fill(LAColor.acc).frame(width: 6, height: 6).alignmentGuide(.firstTextBaseline) { d in d[.bottom] }
+                            Text(t).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(20)
+            }
+            .background(LAColor.paper.ignoresSafeArea())
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Đóng") { dismiss() } } }
+        }
+        .presentationDetents([.large])
+    }
+}
+
+/// Bảng "Chọn một tháng" (RangeSheet Android): lưới tháng có số ngày tốt, tháng 7 âm, có Tết; công tắc tránh tháng 7 âm.
+struct PickMonthSheet: View {
+    let plan: PickPlan
+    let range: String
+    let weekendOnly: Bool
+    @Binding var avoid7: Bool
+    let onRange: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var dts
+
+    var body: some View {
+        let cells = PickPages.shared.monthCells(p: plan, avoid7: avoid7, weekendOnly: weekendOnly)
+        let sel = range.hasPrefix("m:") ? Int(range.dropFirst(2)) : nil
+        let cols = dts >= .xxxLarge ? 3 : 4
+        let years = Array(Set(cells.map { Int($0.year) })).sorted()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Chọn một tháng").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                    Text(PickPages.shared.monthHeader(p: plan, avoid7: avoid7, weekendOnly: weekendOnly)).font(LAType.label).foregroundColor(LAColor.ink3)
+                }
+                ForEach(years, id: \.self) { yr in
+                    if years.count > 1 { Text("Năm \(String(yr))").font(LAType.secondaryStrong).foregroundColor(LAColor.ink2) }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: cols), spacing: 8) {
+                        ForEach(cells.filter { Int($0.year) == yr }, id: \.index) { c in cell(c, on: Int(c.index) == sel) }
+                    }
+                }
+                if plan.profile.month7Filter {
+                    Toggle(isOn: $avoid7) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Tránh tháng 7 âm").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                            Text("Nhiều nhà kiêng \(Picks.shared.WEDDING.contains(plan.purpose) ? "cưới" : "làm việc lớn") trong tháng 7 âm")
+                                .font(LAType.label).foregroundColor(LAColor.ink3)
+                        }
+                    }
+                    .tint(LAColor.accFill).frame(minHeight: 56)
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 20)
+        }
+        .background(LAColor.paper.ignoresSafeArea())
+        .presentationDetents([.large])
+    }
+
+    private func cell(_ c: PickPages.MonthCell, on: Bool) -> some View {
+        Button { onRange("m:\(c.index)") } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Th \(c.month)").font(LAType.secondaryStrong).foregroundColor(on ? .white : c.dim ? LAColor.ink3 : LAColor.ink)
+                Text(c.count == 0 ? "không có" : "\(c.count) ngày").font(LAType.labelStrong)
+                    .foregroundColor(on ? Color.white.opacity(0.85) : (c.count == 0 || c.dim) ? LAColor.ink3 : LAColor.acc)
+                if c.dim || c.tet {
+                    Text(c.dim ? "tháng 7 âm" : "có Tết").font(LAType.meta).foregroundColor(on ? Color.white.opacity(0.85) : LAColor.lunar)
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(on ? LAColor.accFill : LAColor.paper2))
+            .opacity(c.dim && !on ? 0.7 : 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Tháng \(c.month), \(c.count == 0 ? "không có ngày tốt" : "\(c.count) ngày tốt")")
+        .accessibilityAddTraits(on ? [.isSelected] : [])
     }
 }
