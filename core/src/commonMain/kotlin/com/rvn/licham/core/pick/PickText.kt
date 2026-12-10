@@ -59,8 +59,10 @@ fun hoursLine(label: String, d: PickDay, prof: Picks.Profile): String {
         d.hours.all { h -> prof.window.all { h.ordinal > it.ordinal } } -> "muộn hơn thường lệ"
         else -> "ngoài giờ thường lệ"
     }
-    return "$label: ${clockHours(d.hours)}" + (aside?.let { ", $it" } ?: "") + "." +
-        (d.phaSkipped?.let { " Giờ ${it.label} xung ngày nên tránh." } ?: "")
+    // Chỉ có giờ thì là dòng nhãn như "Hướng Tài Thần: Tây Nam", không chấm cuối; có lời thêm mới thành câu.
+    val skip = d.phaSkipped?.let { " Giờ ${it.label} xung ngày nên tránh." }
+    val head = "$label: ${clockHours(d.hours)}" + (aside?.let { ", $it" } ?: "")
+    return if (aside == null && skip == null) head else "$head.${skip ?: ""}"
 }
 
 /** Bản ngắn của [hoursAside] cho dòng danh sách (CN-d: câu trọn, không bị cắt): "sớm vì giờ Ngọ xung ngày". */

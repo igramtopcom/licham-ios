@@ -114,10 +114,19 @@ object DayDetailParts {
                 keys += "sao $name"
                 meanings.getOrPut(name) { SoftCopy.star(raw, info.hungSat.firstOrNull { it.name == raw }?.description.orEmpty()) }
             }
-            val clash = s.issues.any { it.source == com.rvn.licham.core.score.ScoreIssue.Source.VAN_KHI }
-            if (clash && birthChi != null) {
+            val lucXung = s.issues.any { it.source == com.rvn.licham.core.score.ScoreIssue.Source.VAN_KHI }
+            // Xung theo bảng tuổi xung mà không lục xung (vd. ngày Giáp Dần, tuổi Canh Ngọ): applyAge chỉ hạ trần, không thêm lời, nên trước đây
+            // rơi xuống nhánh dưới và đổ cho trực, 28 tú (issue #40). Nêu đúng lý do bảng tuổi xung, như lời theo tuổi phía trên.
+            val tableClash = !lucXung && birthYear != null && com.rvn.licham.core.score.PurposeRules.tableClash(info, birthYear)
+            val clash = lucXung || tableClash
+            if (lucXung && birthChi != null) {
                 keys += "$dayChi xung $birthChi"
                 meanings.getOrPut("$dayChi xung $birthChi") { "Ngày $dayChi xung tuổi $birthChi: việc lớn của người tuổi này nên chọn ngày khác; việc thường ngày vẫn làm được." }
+            } else if (tableClash) {
+                val tuoi = CanChiCalculator.year(birthYear!!).label
+                val k = "tuổi $tuoi trong bảng tuổi xung"
+                keys += k
+                meanings.getOrPut(k) { "Tuổi $tuoi có tên trong bảng tuổi xung của ngày ${info.canChiDay.label}: việc lớn của người tuổi này nên chọn ngày khác; việc thường ngày vẫn làm được." }
             }
             if (s.isExcluded) {
                 val taboos = info.taboos.map { it.label }.toSet()

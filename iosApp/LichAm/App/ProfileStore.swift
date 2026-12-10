@@ -17,7 +17,8 @@ final class ProfileStore: ObservableObject {
     private init() {
         // CI chụp màn: qa_birth đặt năm sinh, qa_groom / qa_bride đặt tuổi cưới.
         birthYear = Self.int(d, "qa_birth") ?? Self.int(d, "profile.birthYear")
-        female = d.object(forKey: "profile.female") as? Bool
+        // qa_gender "m" / "f" đặt giới tính (Xem hướng cần đủ năm sinh và giới tính).
+        female = d.string(forKey: "qa_gender").map { $0 == "f" } ?? d.object(forKey: "profile.female") as? Bool
         name = d.string(forKey: "profile.name") ?? ""
         groom = Self.int(d, "qa_groom") ?? Self.int(d, "pick.groom")
         bride = Self.int(d, "qa_bride") ?? Self.int(d, "pick.bride")

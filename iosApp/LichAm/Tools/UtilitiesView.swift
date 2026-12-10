@@ -74,6 +74,7 @@ struct UtilitiesView: View {
                 if code == "vk" { VanKhanView() }
                 else if code == "convert" { ConvertView() }
                 else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
+                else if code.hasPrefix("huong:") { HuongView(roomCode: String(code.dropFirst(6))) }
                 else if code.hasPrefix("vk:") { VanKhanCategoryView(key: String(code.dropFirst(3))) }
                 else { PickDaysView(purpose: Purpose.companion.ofCode(code: code)) }
             }
@@ -98,7 +99,7 @@ struct UtilitiesView: View {
     // MARK: - CI
 
     /// CI: qa_pick mở thẳng một việc (mã Purpose); qa_vk mở Văn khấn ("list", "demo") hoặc một nhóm ("cat:gia");
-    /// qa_convert mở Đổi ngày ("s" từ dương, "l" từ âm).
+    /// qa_convert mở Đổi ngày ("s" từ dương, "l" từ âm); qa_huong mở Xem hướng ở một việc (nha, giuong, bantho, bep, blv).
     private static func qaPath() -> [String] {
         if let c = UserDefaults.standard.string(forKey: "qa_convert"), !c.isEmpty {
             // Chỉ ghi khi khác: ghi UserDefaults làm SwiftUI dựng lại thanh tab, gọi lại hàm này, thành vòng lặp treo màn.
@@ -108,6 +109,7 @@ struct UtilitiesView: View {
             return ["convert"]
         }
         if let c = UserDefaults.standard.string(forKey: "qa_pick"), !c.isEmpty { return [c] }
+        if let h = UserDefaults.standard.string(forKey: "qa_huong"), !h.isEmpty { return ["huong:" + h] }
         if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
             return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
         }
@@ -485,11 +487,11 @@ struct UtilitiesView: View {
             soon("tuvinam", .dong, .flat("TuViNam"), "Tử vi\nnăm \(tyYear)"),
         ]
         c.phongThuy = [
-            soon("h-nha", .phongThuy, .flat("HuongNha"), "Hướng nhà"),
-            soon("h-bep", .phongThuy, .flat("Bep"), "Hướng bếp"),
-            soon("h-giuong", .phongThuy, .flat("Giuong"), "Hướng giường"),
-            soon("h-blv", .phongThuy, .flat("BanViec"), "Hướng bàn\nlàm việc"),
-            soon("h-bantho", .phongThuy, .flat("BanTho"), "Hướng\nbàn thờ"),
+            cell("h-nha", .phongThuy, .flat("HuongNha"), "Hướng nhà", .route("huong:nha")),
+            cell("h-bep", .phongThuy, .flat("Bep"), "Hướng bếp", .route("huong:bep")),
+            cell("h-giuong", .phongThuy, .flat("Giuong"), "Hướng giường", .route("huong:giuong")),
+            cell("h-blv", .phongThuy, .flat("BanViec"), "Hướng bàn\nlàm việc", .route("huong:blv")),
+            cell("h-bantho", .phongThuy, .flat("BanTho"), "Hướng\nbàn thờ", .route("huong:bantho")),
             soon("laban", .phongThuy, .flat("LaBan"), "La bàn"),
             soon("loban", .phongThuy, .flat("Thuoc"), "Thước Lỗ Ban"),
         ]
@@ -682,15 +684,15 @@ enum HubSearch {
         Tool(key: "lich", title: "Lịch tháng → mở mục Lịch", place: "Đã chuyển sang mục Lịch", icon: .flat("XemNgay"), tone: .ngay,
              keywords: ["lịch tháng", "lịch năm", "lịch vạn niên"], route: "tab:0"),
         Tool(key: "h-nha", title: "Hướng nhà, cửa chính", place: "Xem hướng hợp tuổi", icon: .flat("HuongNha"), tone: .phongThuy,
-             keywords: ["xem hướng nhà", "hướng nhà", "hướng cửa", "hướng hợp tuổi", "hướng tốt", "cung phi", "bát trạch", "phong thủy", "hướng"], route: nil),
+             keywords: ["xem hướng nhà", "hướng nhà", "hướng cửa", "hướng hợp tuổi", "hướng tốt", "cung phi", "bát trạch", "phong thủy", "hướng"], route: "huong:nha"),
         Tool(key: "h-giuong", title: "Hướng giường ngủ", place: "Xem hướng hợp tuổi", icon: .flat("Giuong"), tone: .phongThuy,
-             keywords: ["hướng phòng ngủ", "kê giường", "đầu giường", "hướng giường", "phòng ngủ", "hướng"], route: nil),
+             keywords: ["hướng phòng ngủ", "kê giường", "đầu giường", "hướng giường", "phòng ngủ", "hướng"], route: "huong:giuong"),
         Tool(key: "h-bantho", title: "Hướng bàn thờ", place: "Xem hướng hợp tuổi", icon: .flat("BanTho"), tone: .phongThuy,
-             keywords: ["đặt bàn thờ", "bàn thờ", "hướng"], route: nil),
+             keywords: ["đặt bàn thờ", "bàn thờ", "hướng"], route: "huong:bantho"),
         Tool(key: "h-bep", title: "Hướng bếp", place: "Xem hướng hợp tuổi", icon: .flat("Bep"), tone: .phongThuy,
-             keywords: ["đặt bếp", "bếp nấu", "hướng bếp", "tọa hung hướng cát", "hướng"], route: nil),
+             keywords: ["đặt bếp", "bếp nấu", "hướng bếp", "tọa hung hướng cát", "hướng"], route: "huong:bep"),
         Tool(key: "h-blv", title: "Hướng bàn làm việc", place: "Xem hướng hợp tuổi", icon: .flat("BanViec"), tone: .phongThuy,
-             keywords: ["bàn làm việc", "bàn học", "hướng ngồi", "hướng"], route: nil),
+             keywords: ["bàn làm việc", "bàn học", "hướng ngồi", "hướng"], route: "huong:blv"),
         Tool(key: "laban", title: "La bàn phong thủy", place: "Phong thủy", icon: .flat("LaBan"), tone: .phongThuy,
              keywords: ["la bàn", "đo hướng", "hướng nhà", "phong thủy"], route: nil),
         Tool(key: "loban", title: "Thước Lỗ Ban", place: "Phong thủy · cửa, bếp, bàn thờ", icon: .flat("Thuoc"), tone: .phongThuy,

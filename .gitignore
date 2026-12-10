@@ -5,3 +5,10 @@ build/
 iosApp/LichAm.xcodeproj/
 iosApp/build/
 androidApp/src/main/res/font/
+core/src/commonMain/kotlin/com/rvn/licham/core/kinhdich/
+core/src/commonMain/kotlin/com/rvn/licham/core/laso/
+core/src/commonMain/kotlin/com/rvn/licham/core/naming/
+core/src/commonMain/kotlin/com/rvn/licham/core/natal/
+core/src/commonMain/kotlin/com/rvn/licham/core/numerology/
+core/src/commonMain/kotlin/com/rvn/licham/core/tuvi/
+core/src/commonMain/kotlin/com/rvn/licham/core/zodiac/

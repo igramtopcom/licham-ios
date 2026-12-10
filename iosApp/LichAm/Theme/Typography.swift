@@ -27,6 +27,8 @@ enum LAType {
     static let scoreLabel = gilroy(18, bold: true)
     /// Nhãn chữ hoa nhỏ ("ĐÁNH GIÁ NGÀY"): 12 đậm, giãn chữ 0,6.
     static let caps = gilroy(12, bold: true)
+    /// Hướng tốt nhất trên đầu sơn mài Xem hướng (Android Type.greeting cỡ 34), ngoại lệ như số ngày to.
+    static let heroWord = gilroy(34, bold: true)
     /// Chữ vừa (độ đậm Medium) cho nhãn "Dương lịch / Âm lịch", chip thường.
     static let secondaryMedium = Font.custom("SVN-GilroyMedium", size: 15, relativeTo: .body)
 

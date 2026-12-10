@@ -136,6 +136,17 @@ xshot prayer-pray dark large 2026-12-09 10 -qa_tab 1 -qa_events demo -qa_event o
 xshot convert-solar light large 2026-12-09 10 -qa_tab 2 -qa_convert s -qa_events demo
 xshot convert-lunar light large 2026-12-09 10 -qa_tab 2 -qa_convert l -qa_events demo
 xshot convert-dark dark large 2026-12-09 10 -qa_tab 2 -qa_convert l
+# Xem hướng hợp tuổi
+xshot huong-form light large 2026-12-09 10 -qa_tab 2 -qa_huong nha
+xshot huong-nha light large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1990 -qa_gender m -qa_family demo
+xshot huong-nha-check light large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1990 -qa_gender m -qa_family demo -qa_house 2 -qa_huong_at check
+xshot huong-nha-dark dark large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1985 -qa_gender f -qa_house 0
+xshot huong-nha-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_huong nha -qa_birth 1990 -qa_gender m
+xshot huong-giuong-lock light large 2026-12-09 10 -qa_tab 2 -qa_huong giuong -qa_birth 1990 -qa_gender m -qa_family demo
+xshot huong-giuong light large 2026-12-09 10 -qa_tab 2 -qa_huong giuong -qa_birth 1990 -qa_gender m -qa_family demo -qa_full 1 -qa_huong_at how
+xshot huong-bep light large 2026-12-09 10 -qa_tab 2 -qa_huong bep -qa_birth 1990 -qa_gender m -qa_family demo -qa_full 1
+xshot huong-blv-wall light large 2026-12-09 10 -qa_tab 2 -qa_huong blv -qa_birth 1990 -qa_gender m -qa_full 1 -qa_house 3 -qa_huong_at wall
+xshot huong-bantho-year dark large 2026-12-09 10 -qa_tab 2 -qa_huong bantho -qa_birth 1966 -qa_gender m -qa_huong_at meaning
 xshot personal-guest light large 2026-12-09 10 -qa_tab 3
 xshot personal light large 2026-12-09 10 -qa_tab 3 -qa_birth 1990 -qa_events demo -qa_family demo
 xshot personal-dark dark large 2026-12-09 10 -qa_tab 3 -qa_birth 1966
