@@ -576,7 +576,7 @@ private extension View {
         })
         // Mốc nằm ngay trên đầu nhóm, cao bằng thanh nhóm: cuộn mốc lên đỉnh thì đầu nhóm vừa ló dưới thanh dính.
         .overlay(alignment: .top) {
-            Color.clear.frame(height: 140).alignmentGuide(.top) { $0[.bottom] }.id("sec\(i)").allowsHitTesting(false)
+            Color.clear.frame(height: UtilitiesView.barH + 10).id("sec\(i)").padding(.top, -(UtilitiesView.barH + 10)).allowsHitTesting(false)
         }
     }
 }
