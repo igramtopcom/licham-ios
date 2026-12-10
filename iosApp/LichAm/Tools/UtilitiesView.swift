@@ -299,9 +299,8 @@ struct UtilitiesView: View {
     /// Cuộn tới nhóm [i], chừa chỗ cho thanh nhóm dính đầu.
     private func jump(_ proxy: ScrollViewProxy, _ i: Int, animated: Bool) {
         focused = false
-        let anchor = UnitPoint(x: 0.5, y: min(0.5, (UtilitiesView.barH + 8) / max(viewportH, 1)))
-        if animated { withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo("sec\(i)", anchor: anchor) } }
-        else { proxy.scrollTo("sec\(i)", anchor: anchor) }
+        if animated { withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo("sec\(i)", anchor: .top) } }
+        else { proxy.scrollTo("sec\(i)", anchor: .top) }
     }
 
     // MARK: - Nội dung
@@ -574,7 +573,10 @@ private extension View {
         background(GeometryReader { g in
             Color.clear.preference(key: SectionTop.self, value: [i: g.frame(in: .named("hub")).minY])
         })
-        .overlay(alignment: .top) { Color.clear.frame(height: 1).id("sec\(i)") }
+        // Mốc nằm ngay trên đầu nhóm, cao bằng thanh nhóm: cuộn mốc lên đỉnh thì đầu nhóm vừa ló dưới thanh dính.
+        .overlay(alignment: .top) {
+            Color.clear.frame(height: 70).alignmentGuide(.top) { $0[.bottom] }.id("sec\(i)").allowsHitTesting(false)
+        }
     }
 }
 
