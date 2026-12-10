@@ -47,6 +47,16 @@ xshot() { # tên, giao diện, cỡ chữ, ngày, giờ, rồi các cặp khóa 
   xcrun simctl launch "$DEV" com.rvn.licham -qa_date "$date" -qa_hour "$hour" "$@" >/dev/null
   sleep 8
   xcrun simctl io "$DEV" screenshot "build/$name.png" >/dev/null
+  # Màn trắng: app thoát hoặc treo. In lý do để sửa từ nhật ký CI.
+  if ! xcrun simctl spawn "$DEV" launchctl list 2>/dev/null | grep -q com.rvn.licham; then
+    echo "===APP THOÁT: $name==="
+    xcrun simctl spawn "$DEV" log show --last 1m --style compact --predicate 'process == "LichAm"' 2>/dev/null | grep -iE "exception|fatal|crash|abort|Uncaught|error" | head -40 || true
+    for f in ~/Library/Logs/DiagnosticReports/LichAm*; do [ -f "$f" ] && head -c 5000 "$f" && rm -f "$f"; done
+  elif [ "${DIAG:-}" = "$name" ] || [[ "$name" == convert-* ]]; then
+    PID=$(xcrun simctl spawn "$DEV" launchctl list 2>/dev/null | grep com.rvn.licham | awk '{print $1}')
+    echo "===MẪU LUỒNG CHÍNH: $name (pid $PID)==="
+    [ -n "$PID" ] && [ "$PID" != "-" ] && sample "$PID" 2 2>/dev/null | grep -E "LichAm|Kotlin|kfun|SwiftUI" | head -40 || true
+  fi
   sips -s format jpeg -s formatOptions 55 -Z 1000 "build/$name.png" --out "build/$name.jpg" >/dev/null
   echo "===SHOT $name==="
   base64 -i "build/$name.jpg" -b 2000

@@ -14,6 +14,7 @@ struct ConvertView: View {
     @State private var recent: [String] = UserDefaults.standard.stringArray(forKey: "convert.recent") ?? []
     @State private var adding: AddRequest?
     @ObservedObject private var events = EventStore.shared
+    @Environment(\.dynamicTypeSize) private var dts
 
     enum Pick: String, Identifiable { case day, month, year; var id: String { rawValue } }
 
@@ -117,9 +118,10 @@ struct ConvertView: View {
                 }
             }
             .frame(minHeight: 32)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { fields(s, l) }
+            if dts >= .xxxLarge {
                 VStack(spacing: 8) { fields(s, l) }
+            } else {
+                HStack(alignment: .top, spacing: 8) { fields(s, l) }
             }
             if !note.isEmpty { Text(note).font(LAType.label).foregroundColor(LAColor.ink2) }
             HStack {
@@ -151,7 +153,7 @@ struct ConvertView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(LAType.label).foregroundColor(LAColor.ink3)
                 Text(value).font(LAType.dateField).foregroundColor(ink).monospacedDigit()
-                if let sub { Text(sub).font(LAType.label).foregroundColor(LAColor.ink2).lineLimit(1).minimumScaleFactor(0.85) }
+                if let sub { Text(sub).font(LAType.label).foregroundColor(LAColor.ink2).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
             }
             .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
             .padding(.horizontal, 12).padding(.vertical, 8)

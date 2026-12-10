@@ -262,7 +262,8 @@ struct PersonalizeSheet: View {
         } header: {
             Text(inp.choice?.ask ?? inp.label)
         } footer: {
-            if !inp.hint.isEmpty { Text(inp.hint) }
+            if inp.key == "ngay_mat" && event != nil { Text("Lấy từ ngày giỗ trong tab Sự kiện.") }
+            else if !inp.hint.isEmpty { Text(inp.hint) }
         }
     }
 

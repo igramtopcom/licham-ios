@@ -29,7 +29,7 @@ object PrayerFill {
         "ho_gia_dinh" to "Họ của dòng tộc được thờ trên ban thờ nhà mình (VD: Nguyễn).",
         "mo_tang" to "Không bắt buộc.", "phap_danh" to "Không bắt buộc.",
         "nha_moi" to "Địa chỉ ngôi nhà vừa dọn đến.",
-        "ten_nguoi_mat" to "VD: Hiển khảo Nguyễn Văn Bình.",
+        "ten_nguoi_mat" to "Chọn danh xưng rồi ghi họ tên, VD: Nguyễn Văn Bình.",
         "ngay_mat" to "VD: 16 tháng Mười năm Bính Thân.",
     )
 
