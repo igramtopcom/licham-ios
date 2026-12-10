@@ -197,6 +197,8 @@ struct LaSoView: View {
         }
         .background(LAColor.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .thayFloat("Lá số tử vi", suggestions: ["Lá số tử vi xem được những gì?", "Không nhớ giờ sinh thì lập lá số thế nào?"],
+                   extra: { "Đang ở trang Lá số tử vi." })
         .onAppear { text.load() }
     }
 }

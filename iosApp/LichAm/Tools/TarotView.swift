@@ -394,6 +394,8 @@ struct TarotView: View {
         }
         .background(LAColor.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .thayFloat("Tarot", suggestions: ["Lá hôm nay gợi cho tôi điều gì?", "Tarot ở đây dùng thế nào cho đúng?", "Nên chọn kiểu trải nào cho chuyện của tôi?"],
+                   extra: { "Đang ở trang Tarot chiêm nghiệm." })
         .onAppear { loader.load() }
     }
 }

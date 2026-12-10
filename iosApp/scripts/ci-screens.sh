@@ -81,6 +81,13 @@ shot home-bottom-large light extra-extra-extra-large 2026-12-09 10 nenky
 shot home-ask light large 2026-12-09 10 ask
 shot home-ask-large light extra-extra-extra-large 2026-12-09 10 ask
 shot home-tvn light large 2027-01-20 9 tuvinam
+shot home-que light large 2026-12-09 10 que
+shot home-que-ram dark large 2026-12-23 8 que
+xshot home-gio light large 2026-12-28 8 -qa_events demo -qa_scroll gio
+xshot home-upc light large 2026-12-09 10 -qa_events demo -qa_scroll upcoming
+shot home-short light large 2026-12-09 10 shortcuts
+shot home-short-large light extra-extra-extra-large 2026-12-09 10 shortcuts
+shot home-guest light large 2026-12-09 10 guest
 shot home-month light large 2026-12-09 10 "" open
 shot home-month-dark dark large 2027-02-06 9 "" open
 shot home-month-large light extra-extra-extra-large 2026-12-09 10 "" open

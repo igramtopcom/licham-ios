@@ -449,6 +449,10 @@ struct NatalView: View {
         }
         .background(LAColor.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .thayFloat(pairOpen ? "Bản đồ sao: Hợp đôi" : "Bản đồ sao",
+                   suggestions: pairOpen ? ["Hai người hợp nhau ở điểm nào?", "Dễ lệch nhịp ở đâu, nên làm gì?", "Nói chuyện với nhau thế nào cho thuận?"]
+                       : ["Giải thích bộ ba của tôi dễ hiểu hơn", "Bản đồ này mạnh ở điều gì?", "Tôi nên chú ý gì trong tình cảm?"],
+                   extra: { rec.map { "Đang xem Bản đồ sao của \($0.rel == "Tôi" ? "người hỏi" : $0.display) (sinh \($0.d)/\($0.m)/\(String($0.y)))." } ?? "Đang ở trang Bản đồ sao, chưa lập bản đồ." })
         .onAppear { loader.load() }
         .sheet(item: $editing) { e in
             NatalForm(initial: e, canDelete: store.records.contains { $0.id == e.id }, onDelete: { store.delete(e.id); editing = nil }) { saved in

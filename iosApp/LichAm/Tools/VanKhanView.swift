@@ -119,6 +119,8 @@ struct VanKhanView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(LAColor.bg.ignoresSafeArea())
+        .thayFloat("Văn khấn", suggestions: ["Sắp tới nhà tôi cần cúng gì?", "Mâm cúng rằm, mùng một gồm những gì?"],
+                   extra: { "Đang ở trang Văn khấn." })
         .navigationTitle("Văn khấn")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(LAColor.bg, for: .navigationBar)

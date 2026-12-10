@@ -16,6 +16,12 @@ struct HomeView: View {
     @State private var thayQ = ""
     @State private var showThay = false
     @State private var showTuViNam = false
+    @State private var showQue = false
+    @State private var goCode = ""
+    @State private var showGo = false
+    @State private var askBirth = false
+    @ObservedObject private var events = EventStore.shared
+    @ObservedObject private var profile = ProfileStore.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dts
 
@@ -51,16 +57,27 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity)
                 }
                 if s.isToday, let g = HomeExtras.shared.greeting(jd: jd) { HolidayGreetingCardView(g: g).id("greet") }
+                ForEach(HomeExtras.shared.gioOn(mine: events.events, jd: jd), id: \.self) { g in
+                    HomeGioCard(row: g, jd: jd, today: s.isToday).id("gio")
+                }
                 if let le = s.le { LeCardView(le: le, jd: jd).id("le") }
                 if let eve = s.eve { EveCardView(eve: eve).id("eve") }
+                // Quẻ hôm nay: ngày Tết, rằm, mùng 1, ngày lễ thì đặt cao (ngay sau thẻ lễ), ngày thường đặt sau Nên / Kỵ (như Android).
+                if queUp(s) { HomeQueCard(tet: s.tetMode, lunarDay: lunarDay, onOpen: { showQue = true }).id("que") }
+                HomeShortcutsRow(tet: s.tetMode) { k in
+                    if k == "tien-ich" { NotificationCenter.default.post(name: .openTab, object: 2) } else { goCode = k; showGo = true }
+                }
+                .id("shortcuts")
                 if let ty = tuViYear(s) {
                     HomeTuViYearCard(lunarYear: ty) { showTuViNam = true }.id("tuvinam")
                 }
                 if let x = HomeExtras.shared.xuatHanhOf(jd: jd, todayJd: todayJd, hour: AppZone.hour()) { XuatHanhCardView(x: x).id("xuat") }
                 HoursCard(sheet: s)
                 NenKyCard(sheet: s).id("nenky")
+                if s.isToday && !queUp(s) { HomeQueCard(tet: s.tetMode, lunarDay: lunarDay, onOpen: { showQue = true }).id("que") }
                 HomeAskCard(sheet: s) { q in thayQ = q; showThay = true }.id("ask")
-                UpcomingCardView(rows: HomeCache.upcoming(todayJd), fromToday: !s.isToday).id("upcoming")
+                if profile.birthYear == nil && !s.tetMode { HomeGuestCard { askBirth = true }.id("guest") }
+                UpcomingCardView(rows: HomeCache.upcoming(todayJd, events.events), fromToday: !s.isToday).id("upcoming")
                 if !s.tetMode {
                     ChartCardView(chart: HomeCache.chart(todayJd)) { d in
                         jd = d
@@ -90,6 +107,16 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $showDetail) { DayDetailView(jd: jd, todayJd: todayJd) }
         .navigationDestination(isPresented: $showThay) { ThayView(initial: thayQ) }
+        .navigationDestination(isPresented: $showQue) { GieoQueView() }
+        .navigationDestination(isPresented: $showGo) {
+            switch goCode {
+            case "xuat-hanh": PickDaysView(purpose: Purpose.xuatHanh)
+            case "la-so": LaSoView()
+            case "van-khan": VanKhanView()
+            default: PickDaysView(purpose: Purpose.totXauChung)
+            }
+        }
+        .sheet(isPresented: $askBirth) { EditProfileSheet() }
         .navigationDestination(isPresented: $showTuViNam) { TuViNamView(year: tuViYear(s).map { Int($0) }) }
         }
         .environment(\.tone, tone)
@@ -111,6 +138,10 @@ struct HomeView: View {
 }
 
 extension HomeView {
+    fileprivate var lunarDay: Int { Int(LunarCalendar.shared.jdToLunar(dayNumber: jd, timeZone: 7.0).day) }
+
+    fileprivate func queUp(_ s: HomeSheet) -> Bool { s.isToday && (s.tetMode || lunarDay == 1 || lunarDay == 15 || s.le != nil) }
+
     /// Tháng Chạp và nửa đầu tháng Giêng (không nhuận), xem hôm nay: năm âm cần xem tử vi (tháng Chạp thì năm tới).
     fileprivate func tuViYear(_ s: HomeSheet) -> Int32? {
         guard s.isToday else { return nil }
@@ -427,13 +458,14 @@ private struct CardStyle: ViewModifier {
 
 /// Thẻ chỉ phụ thuộc hôm nay (Sắp tới, Ngày tốt 2 tuần tới): tính một lần mỗi ngày, không tính lại mỗi lần đổi ngày xem.
 enum HomeCache {
-    private static var upcomingCache: (Int32, [UpcomingRow])?
+    private static var upcomingCache: (Int32, [UserEvent], [UpcomingRow])?
     private static var chartCache: (Int32, ChartView)?
 
-    static func upcoming(_ today: Int32) -> [UpcomingRow] {
-        if let c = upcomingCache, c.0 == today { return c.1 }
-        let v = HomeExtras.shared.upcoming(todayJd: today)
-        upcomingCache = (today, v)
+    /// Ngày lễ sắp tới gộp sự kiện của bạn; tính lại khi đổi ngày hoặc danh sách sự kiện đổi.
+    static func upcoming(_ today: Int32, _ mine: [UserEvent]) -> [UpcomingRow] {
+        if let c = upcomingCache, c.0 == today, c.1 == mine { return c.2 }
+        let v = HomeExtras.shared.upcomingAll(todayJd: today, mine: mine)
+        upcomingCache = (today, mine, v)
         return v
     }
 

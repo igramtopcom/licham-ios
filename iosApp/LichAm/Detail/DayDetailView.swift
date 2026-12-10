@@ -56,6 +56,8 @@ struct DayDetailView: View {
             }
         }
         .background(LAColor.bg.ignoresSafeArea())
+        .thayFloat("Chi tiết ngày", suggestions: jd == todayJd ? [] : ["Ngày này làm việc lớn được không?", "Giờ nào tốt trong ngày này?", "Ngày này nên kiêng gì?"],
+                   extra: { "Đang xem chi tiết ngày:\n" + ThayCore.shared.dayText(jd: jd, today: todayJd) })
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {

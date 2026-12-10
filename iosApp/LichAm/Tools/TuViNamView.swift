@@ -110,6 +110,7 @@ struct TuViNamView: View {
         .background(LAColor.bg.ignoresSafeArea())
         .environment(\.tone, TVInk.tone)
         .toolbar(.hidden, for: .navigationBar)
+        .thayFloat("Tử vi năm", extra: { "Đang ở trang Tử vi năm." })
         .sheet(item: Binding(get: { pick.map { VKOpen(id: $0) } }, set: { pick = $0?.id })) { p in
             let me = p.id == "me"
             YearPickerSheet(title: me ? "Năm sinh của bạn" : "Xem cho tuổi khác",

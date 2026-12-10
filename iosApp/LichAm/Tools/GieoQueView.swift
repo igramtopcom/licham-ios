@@ -64,6 +64,10 @@ final class GQStore {
     var topic: Int { get { d.integer(forKey: "gq.topic") } set { d.set(newValue, forKey: "gq.topic") } }
     var method: Int { get { d.integer(forKey: "gq.method") } set { d.set(newValue, forKey: "gq.method") } }
     var remind: Bool { get { d.bool(forKey: "gq.remind") } set { d.set(newValue, forKey: "gq.remind") } }
+    /// Đã hỏi "Nhận lời nhắc đầu ngày?" ở thẻ Trang chủ (không hỏi lại).
+    var remindPrompted: Bool { get { d.bool(forKey: "gq.remindPrompted") } set { d.set(newValue, forKey: "gq.remindPrompted") } }
+    /// Mở từ thẻ Quẻ hôm nay đã xin: trang Gieo quẻ mở thẳng lời quẻ hôm nay.
+    var openToday = false
     var remindAt: Int { get { d.object(forKey: "gq.remindAt") as? Int ?? 7 * 60 } set { d.set(newValue, forKey: "gq.remindAt") } }
 
     /// Nhắc xin quẻ 14 ngày tới ("gq:…"), bỏ hôm nay nếu đã xin.
@@ -186,6 +190,7 @@ struct GieoQueView: View {
         let seed = d.integer(forKey: "qa_gq_seed")
         _rng = State(initialValue: seed > 0 ? GQRandom(state: UInt64(seed)) : nil)
         _remindTime = State(initialValue: Calendar.current.date(bySettingHour: s.remindAt / 60, minute: s.remindAt % 60, second: 0, of: Date()) ?? Date())
+        if s.openToday, let e = s.today(0, jd) ?? s.today(1, jd) { _open = State(initialValue: e); s.openToday = false }
         // CI: qa_gq_open "rut:12:2" hoặc "xu:789687:1" (cách, quẻ / tổng gieo, điều hỏi) mở thẳng lời quẻ.
         if let o = d.string(forKey: "qa_gq_open"), !o.isEmpty {
             let p = o.split(separator: ":").map(String.init)
@@ -230,6 +235,8 @@ struct GieoQueView: View {
         .background(LAColor.bg.ignoresSafeArea())
         .environment(\.tone, GQ.tone)
         .toolbar(.hidden, for: .navigationBar)
+        .thayFloat("Gieo quẻ", suggestions: ["Gieo quẻ Kinh Dịch có ý nghĩa gì?", "Nên hỏi quẻ thế nào cho đúng?", "Một ngày gieo mấy quẻ thì được?"],
+                   extra: { "Đang ở trang Gieo quẻ Kinh Dịch." })
     }
 
     private var header: some View {
@@ -1415,6 +1422,116 @@ struct GQAlbumView: View {
                 }
             }
             .padding(.horizontal, 4)
+        }
+    }
+}
+
+
+// MARK: - Thẻ Quẻ hôm nay ở Trang chủ (Android QueTodayCard)
+
+/// Thẻ "Quẻ hôm nay" (chỉ khi xem hôm nay). Chưa xin: chậu Cây Phúc Lành, lời mời, nút Xin quẻ. Đã xin: chữ Hán của quẻ, tên và mức,
+/// một câu lời khuyên. Lần đầu đã xin: hỏi có muốn nhắc mỗi sáng. Không nhắc chuỗi ngày, không câu trách móc.
+struct HomeQueCard: View {
+    let tet: Bool
+    let lunarDay: Int
+    let onOpen: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @State private var tick = 0
+    @State private var picking = false
+
+    var body: some View {
+        let s = GQStore.shared
+        let jd = AppZone.todayJd()
+        let entry = s.today(0, jd) ?? s.today(1, jd)
+        let garden = s.garden(jd)
+        let glow = tet ? Color(hex: 0xA8352A) : LAColor.lunar
+        let kicker = tet ? "Xin quẻ khai xuân" : lunarDay == 1 ? "Quẻ mùng một" : lunarDay == 15 ? "Quẻ rằm" : "Quẻ đầu ngày"
+        let open = { if entry != nil { s.openToday = true }; onOpen() }
+        VStack(alignment: .leading, spacing: 12) {
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 14) {
+                        ZStack(alignment: .bottom) {
+                            RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [Color(hex: 0x3A1E14), Color(hex: 0x241008)], startPoint: .top, endPoint: .bottom))
+                            Rectangle().fill(Color(hex: 0x6B4426)).frame(height: 8).padding(.horizontal, 8).padding(.bottom, 10)
+                            if let e = entry {
+                                let h = KinhDich.shared.byNumber(n: Int32(e.hex))
+                                Text(h.han).font(.system(size: h.han.count > 1 ? 24 : 34, weight: .bold, design: .serif))
+                                    .foregroundColor(Color(hex: 0xE8C26A)).lineLimit(1).padding(.bottom, 30).accessibilityHidden(true)
+                            } else {
+                                GQPlant(stage: Int(garden.stage), mai: garden.kind == PhucLanh.Kind.mai, width: 58).padding(.bottom, 14)
+                            }
+                        }
+                        .frame(width: 92, height: 96)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(kicker).font(LAType.labelStrong).foregroundColor(LAColor.acc).accessibilityAddTraits(.isHeader)
+                            if let e = entry {
+                                let t = QueText.shared.of(number: Int32(e.hex))
+                                Text("\(KinhDich.shared.byNumber(n: Int32(e.hex)).name) · \(t.tier.label)").font(LAType.emphasis).foregroundColor(LAColor.ink)
+                                Text(t.advice).font(LAType.label).foregroundColor(LAColor.ink2).lineLimit(2)
+                            } else {
+                                Text(tet ? "Đầu xuân thành tâm xin một quẻ" : "Thành tâm xin một quẻ").font(LAType.emphasis).foregroundColor(LAColor.ink)
+                                Text(garden.totalDays == 0 ? "Mỗi quẻ là một lần tưới Cây Phúc Lành"
+                                     : garden.stage == 6 ? "Cây đang đơm nụ, thêm một quẻ là nở hoa"
+                                     : "Tưới Cây Phúc Lành: \(garden.stageName.lowercased())")
+                                    .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 5) {
+                                ForEach(0..<7, id: \.self) { i in Circle().fill(i < Int(garden.stage) ? LAColor.lunar : LAColor.line).frame(width: 7, height: 7) }
+                            }
+                            Text(garden.bloomedToday ? "Cây \(garden.kind.label.lowercased()) \(garden.trees == 1 ? "đầu tiên" : "thứ \(garden.trees)") đã nở hoa"
+                                 : entry != nil ? "Đã tưới · \(garden.stageName) \(garden.stage)/7" : "\(garden.stageName) \(garden.stage)/7 · chưa tưới")
+                                .font(LAType.label).foregroundColor(LAColor.ink2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if entry == nil {
+                            Text("Xin quẻ").font(LAType.bodyStrong).foregroundColor(LAColor.acc)
+                                .padding(.horizontal, 22).frame(minHeight: 48)
+                                .background(Capsule().fill(LAColor.accFill.opacity(scheme == .dark ? 0.16 : 0.10)))
+                                .overlay(Capsule().stroke(LAColor.accFill.opacity(0.45), lineWidth: 1))
+                        } else {
+                            HStack(spacing: 2) {
+                                Text("Xem lời quẻ").font(LAType.labelStrong)
+                                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
+                            }
+                            .foregroundColor(LAColor.acc)
+                        }
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(entry != nil ? "Xem lời quẻ" : "Xin quẻ")
+            if entry != nil && !s.remindPrompted && !s.remind {
+                HStack {
+                    Text("Nhận lời nhắc đầu ngày?").font(LAType.label).foregroundColor(LAColor.ink2).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Không") { s.remindPrompted = true; tick += 1 }.font(LAType.labelStrong).foregroundColor(LAColor.acc).frame(minHeight: 48).padding(.horizontal, 8)
+                    Button("Bật nhắc") { picking = true }.font(LAType.labelStrong).foregroundColor(LAColor.acc).frame(minHeight: 48).padding(.horizontal, 8)
+                }
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(LAColor.paper)
+                .overlay(RadialGradient(colors: [glow.opacity(scheme == .dark ? 0.20 : 0.16), .clear], center: UnitPoint(x: 0.18, y: 0.45), startRadius: 0, endRadius: 260)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)))
+        )
+        .id(tick)
+        .confirmationDialog("Nhận lời nhắc đầu ngày", isPresented: $picking, titleVisibility: .visible) {
+            ForEach([330, 360, 390, 420, 450, 480, 540, 1200], id: \.self) { m in
+                Button(String(format: "%d:%02d", m / 60, m % 60)) {
+                    s.remindAt = m; s.remind = true; s.remindPrompted = true; tick += 1
+                    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in DispatchQueue.main.async { s.syncReminders() } }
+                }
+            }
+            Button("Hủy", role: .cancel) {}
+        } message: {
+            Text("Một thông báo nhẹ: \"Quẻ hôm nay đã sẵn, mời bạn xin quẻ đầu ngày.\" Hôm nào đã xem quẻ thì không nhắc.")
         }
     }
 }

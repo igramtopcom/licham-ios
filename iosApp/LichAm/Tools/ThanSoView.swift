@@ -186,6 +186,8 @@ struct ThanSoView: View {
         }
         .background(LAColor.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .thayFloat("Thần số học", suggestions: ["Số chủ đạo của tôi nói gì?", "Năm cá nhân này nên làm gì?", "Điểm nào tôi nên rèn thêm?"],
+                   extra: { "Đang ở trang Thần số học." })
     }
 
     private func forget(_ p: TSPerson) { TSStore.forget(p); savedRev += 1 }

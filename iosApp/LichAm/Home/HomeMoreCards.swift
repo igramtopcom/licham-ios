@@ -105,6 +105,7 @@ struct UpcomingCardView: View {
     let rows: [UpcomingRow]
     var fromToday = false
     @ObservedObject private var store = HolidayReminderStore.shared
+    @ObservedObject private var events = EventStore.shared
     @Environment(\.dynamicTypeSize) private var dts
     @State private var toast: String?
 
@@ -158,12 +159,33 @@ struct UpcomingCardView: View {
             }
         }
         .padding(.vertical, 12)
+        .contentShape(Rectangle())
+        // Sự kiện của bạn: chạm mở chi tiết ở tab Sự kiện.
+        .onTapGesture { if let id = e.eventId { NotifyRoute.open(id: "ev:" + id, tool: nil) } }
     }
 
     @ViewBuilder
     private func bell(_ e: UpcomingRow) -> some View {
         if e.tetMark != nil {
             PeachSprig().frame(width: 40, height: 40).accessibilityLabel("Tết")
+        } else if let id = e.eventId {
+            let on = !(events.event(id: id)?.reminders.isEmpty ?? true)
+            Button {
+                events.toggleReminder(id: id)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation { toast = on ? "Đã tắt nhắc \(e.title)" : "Đã bật nhắc \(e.title)" }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { withAnimation { toast = nil } }
+            } label: {
+                Image(systemName: on ? "bell.fill" : "bell")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundColor(on ? LAColor.acc : LAColor.ink2)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(on ? LAColor.accContainer : LAColor.paper2))
+                    .frame(width: 48, height: 48)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Nhắc \(e.title)")
+            .accessibilityValue(on ? "Đang nhắc" : "Chưa nhắc")
         } else {
             let on = store.isOn(e)
             Button {
@@ -361,5 +383,121 @@ struct HomeTuViYearCard: View {
             .buttonStyle(.plain)
         }
         .card()
+    }
+}
+
+// MARK: - Lối tắt, mời nhập năm sinh, giỗ hôm nay (Android ShortcutsRow, GuestCard, thẻ giỗ trong HomeScreen)
+
+/// Bốn ô lối tắt dưới tờ lịch: Xem ngày (Tết: Xuất hành), Lá số, Văn khấn, Tiện ích. Chữ cỡ lớn: mỗi ô một hàng.
+struct HomeShortcutsRow: View {
+    let tet: Bool
+    let onTap: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var dts
+
+    private var items: [(key: String, label: String, icon: String, tone: HubTone)] {
+        [tet ? ("xuat-hanh", "Xuất hành", "XuatHanh", .ngay) : ("xem-ngay", "Xem ngày", "XemNgay", .ngay),
+         ("la-so", "Lá số", "LaSo", .dong), ("van-khan", "Văn khấn", "VanKhan", .thoCung), ("tien-ich", "Tiện ích", "BanTin", .ngay)]
+    }
+
+    var body: some View {
+        let large = dts >= .accessibility1
+        let layout = large ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            ForEach(items, id: \.key) { it in
+                Button { onTap(it.key) } label: {
+                    Group {
+                        if large {
+                            HStack(spacing: 12) {
+                                AppIcon(icon: .flat(it.icon), tone: it.tone, box: 48)
+                                Text(it.label).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                        } else {
+                            VStack(spacing: 6) {
+                                AppIcon(icon: .flat(it.icon), tone: it.tone, box: 44)
+                                Text(it.label).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                            .padding(.top, 12).padding(.bottom, 11).padding(.horizontal, 2)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LAColor.paper))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(it.label)
+            }
+        }
+    }
+}
+
+/// Mời người chưa khai năm sinh: xem ngày hợp tuổi, vận hạn năm nay. Chỉ lưu trên máy.
+struct HomeGuestCard: View {
+    let onEnter: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Ngày này có hợp tuổi bạn?").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+            Text("Nhập năm sinh để xem đánh giá riêng theo tuổi, ngày hợp tuổi trong tháng và vận hạn năm nay.")
+                .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            Button(action: onEnter) {
+                Text("Nhập năm sinh").font(LAType.bodyStrong).foregroundColor(LAColor.acc)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Capsule().fill(LAColor.accContainer))
+            }
+            .buttonStyle(.plain)
+            Text("Không cần tài khoản · chỉ lưu trên máy bạn").font(LAType.label).foregroundColor(LAColor.ink3).frame(maxWidth: .infinity)
+        }
+        .card()
+    }
+}
+
+/// Thẻ "HÔM NAY GIỖ" cho giỗ của bạn đúng ngày đang xem: tên, giỗ lần thứ, ngày âm, giờ tốt, nút đọc văn khấn giỗ.
+struct HomeGioCard: View {
+    /// [id, tên, dòng phụ, giờ tốt] từ HomeExtras.gioOn.
+    let row: [String]
+    let jd: Int32
+    let today: Bool
+    @State private var reading = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let ev = EventStore.shared.event(id: row[0])
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                LeBadge(motif: "LOTUS")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(today ? "HÔM NAY GIỖ" : "GIỖ").font(LAType.chip).kerning(0.6).foregroundColor(LAColor.lunar)
+                    Text(row[1]).font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                    Text(row[2]).font(LAType.label).foregroundColor(LAColor.ink2)
+                }
+            }
+            if !row[3].isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "clock").foregroundColor(LAColor.ink2).accessibilityHidden(true)
+                    Text(row[3]).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Text("Lễ vật: hương, hoa, nến, trầu cau, mâm cơm, hoa quả").font(LAType.label).foregroundColor(LAColor.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            Button { reading = true } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "flame").font(.system(size: 17, weight: .semibold))
+                    Text("Đọc văn khấn giỗ").font(LAType.bodyStrong).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .foregroundColor(LeInk.on)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(Capsule().fill(LeInk.button))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Gồm phần khấn Thần linh và người đã khuất")
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(LAColor.paper))
+        .overlay(shape.strokeBorder(LAColor.gold.opacity(0.55), lineWidth: 1))
+        .sheet(isPresented: $reading) {
+            PrayerSheet(id: VanKhanCatalog.shared.gioPrayerId(e: ev, jd: jd), jd: jd, tab: 0, eventId: row[0])
+        }
     }
 }

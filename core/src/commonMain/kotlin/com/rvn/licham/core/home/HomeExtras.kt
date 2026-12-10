@@ -9,6 +9,8 @@ import com.rvn.licham.core.day.XuatHanhDirections
 import com.rvn.licham.core.events.Holiday
 import com.rvn.licham.core.events.HolidayText
 import com.rvn.licham.core.events.Holidays
+import com.rvn.licham.core.events.anniversary
+import com.rvn.licham.core.events.occurrences
 
 /** Một lời chúc gửi được: [to] nhãn người nhận ("Bố mẹ"), [text] lời chúc. */
 data class GreetingLine(val to: String, val text: String)
@@ -35,6 +37,8 @@ data class SheetXuat(val day: String, val gods: List<XuatGod>, val note: String,
 data class UpcomingRow(
     val jd: Int, val day: Int, val month: Int, val title: String, val subtitle: String, val daysLeft: Int,
     val isTet: Boolean, val remindByDefault: Boolean, val holiday: String,
+    /** Dòng sự kiện của bạn (giỗ, sinh nhật…): id sự kiện; null là ngày lễ. */
+    val eventId: String? = null,
 ) {
     /** Khóa nhắc "jd:tên" (như EventItem.key Android). */
     val key: String get() = "$jd:$title"
@@ -151,6 +155,33 @@ object HomeExtras {
         }
         val h = upcoming(todayJd).firstOrNull() ?: return null
         return listOf(short(h.title), whenText(h.daysLeft), "${h.jd}", "")
+    }
+
+    /**
+     * Thẻ "Sắp tới" gộp sự kiện của bạn (Android HomeData.upcoming): tối đa 3 sự kiện trong 100 ngày (mỗi sự kiện một lần), ngày lễ
+     * bù cho đủ 4 (ít nhất 2), Tết luôn giữ; xếp theo ngày, cùng ngày thì sự kiện của bạn trước.
+     */
+    fun upcomingAll(todayJd: Int, mine: List<com.rvn.licham.core.events.UserEvent>): List<UpcomingRow> {
+        val own = com.rvn.licham.core.events.EventsData.mine(mine, todayJd, todayJd + 100)
+            .sortedBy { it.jd }.distinctBy { it.event?.id }.take(3)
+            .map { i ->
+                val s = LunarCalendar.jdToDate(i.jd)
+                UpcomingRow(i.jd, s.day, s.month, i.title, i.sub, i.jd - todayJd, isTet = false, remindByDefault = false, holiday = "", eventId = i.event?.id)
+            }
+        val holidays = upcoming(todayJd)
+        val tet = holidays.filter { it.isTet }
+        val rest = holidays.filterNot { it.isTet }.take(maxOf(2, 4 - own.size))
+        return (own + rest + tet).sortedWith(compareBy({ it.jd }, { it.eventId == null }))
+    }
+
+    /** Giỗ của bạn đúng ngày [jd] (thẻ "HÔM NAY GIỖ"): [id, tên, dòng phụ (giỗ lần thứ, ngày âm), giờ tốt]. */
+    fun gioOn(mine: List<com.rvn.licham.core.events.UserEvent>, jd: Int): List<List<String>> {
+        val l = LunarCalendar.jdToLunar(jd)
+        val hours = LeDay.goodHours(DayCalculator.of(jd), optional = false).orEmpty()
+        return mine.filter { it.type == com.rvn.licham.core.events.EventType.GIO && it.occurrences(jd, jd).isNotEmpty() }.map { e ->
+            val sub = listOfNotNull(e.anniversary(jd), "${l.day}/${l.month}${if (l.isLeap) " nhuận" else ""} âm").joinToString(" · ")
+            listOf(e.id, e.title, sub, hours)
+        }
     }
 
     /** Năm âm dùng cho lời chúc: năm của ngày hôm sau (giao thừa chúc năm mới). */

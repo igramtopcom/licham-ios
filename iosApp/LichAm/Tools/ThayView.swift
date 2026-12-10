@@ -39,6 +39,10 @@ final class ThayChat: ObservableObject {
     /// Vị trí tin đầu của cuộc trò chuyện đang có: tin trước đó là cuộc cũ, không gửi lại cho Thầy.
     @Published private(set) var fence = 0
     @Published private(set) var busy = false
+    /// Màn người hỏi đang xem (Android ThaySlot): tên màn, gợi ý câu hỏi, đoạn bối cảnh gửi kèm. Mở từ Tiện ích thì là "Tiện ích".
+    var screen = "Tiện ích"
+    var extra = ""
+    @Published var suggestions: [String] = []
     @Published var enabled = true
     @Published var left: Int? = nil
     @Published var limit = 20
@@ -178,7 +182,8 @@ final class ThayChat: ObservableObject {
         let offLabel = "UTC" + (off >= 0 ? "+" : "-")
             + (off % 3600 == 0 ? "\(abs(off) / 3600)" : String(format: "%d:%02d", abs(off) / 3600, abs(off) % 3600 / 60))
         let context = ThayCore.shared.context(today: today, birthYear: by, female: g, name: p.name, vietnam: off == 25200,
-                                              offsetLabel: offLabel, screen: "Tiện ích")
+                                              offsetLabel: offLabel, screen: extra.isEmpty ? screen : screen + "
+" + extra)
         let cal = Calendar.current
         let now = String(format: "%d:%02d", cal.component(.hour, from: Date()), cal.component(.minute, from: Date()))
         let upto = max(0, msgs.count - 2)
@@ -189,7 +194,7 @@ final class ThayChat: ObservableObject {
         var cont: [String: Any]? = nil
         var text = ""
         while true {
-            var body: [String: Any] = ["question": q, "context": context, "screen": "Tiện ích", "now": now, "history": history]
+            var body: [String: Any] = ["question": q, "context": context, "screen": screen, "now": now, "history": history]
             if let c = cont { body["cont"] = c }
             var r = request("/v1/ask")
             r.httpMethod = "POST"
@@ -300,6 +305,10 @@ final class ThayChat: ObservableObject {
 
 struct ThayView: View {
     var initial: String? = nil
+    /// Màn mở Thầy (nút Thầy nổi): tên màn, gợi ý, bối cảnh. nil là mở từ Tiện ích.
+    var screen: String? = nil
+    var suggestions: [String] = []
+    var extra: () -> String = { "" }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @ObservedObject private var chat = ThayChat.shared
@@ -339,6 +348,9 @@ struct ThayView: View {
         .background(LAColor.bg.ignoresSafeArea())
         .navigationBarHidden(true)
         .task {
+            chat.screen = screen ?? "Tiện ích"
+            chat.extra = screen == nil ? "" : extra()
+            chat.suggestions = suggestions
             await chat.refresh()
             if let q = initial, !q.isEmpty, !sentInitial { sentInitial = true; chat.newChat(); chat.ask(q) }
         }
@@ -384,7 +396,7 @@ struct ThayView: View {
                 Text("Nhập năm sinh ở tab Cá nhân để Thầy xem theo tuổi").font(LAType.label).foregroundColor(LAColor.ink2).multilineTextAlignment(.center)
             }
             FlowLayout(hSpacing: 8, vSpacing: 8, center: true) {
-                ForEach(ThayChat.defaultAsk, id: \.self) { q in
+                ForEach(chat.suggestions.isEmpty ? ThayChat.defaultAsk : chat.suggestions, id: \.self) { q in
                     Button { chat.ask(q) } label: {
                         Text(q).font(LAType.secondaryMedium).foregroundColor(LAColor.acc)
                             .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48)
@@ -705,5 +717,49 @@ struct HomeAskCard: View {
                 .fixedSize(horizontal: !(dts >= .xxxLarge), vertical: true)
         }
         .buttonStyle(.plain)
+    }
+}
+
+
+// MARK: - Nút Thầy nổi (Android ThayFloat, PublishThay)
+
+/// Nút Thầy nổi góc dưới phải trên các màn tra cứu: chạm mở Thầy kèm bối cảnh của màn (tên màn, gợi ý, đoạn bối cảnh).
+/// Nhấn giữ: ẩn hôm nay.
+private struct ThayFloat: ViewModifier {
+    let screen: String
+    let suggestions: [String]
+    let extra: () -> String
+    @State private var open = false
+    @AppStorage("thay.hideDay") private var hideDay = -1
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottomTrailing) {
+                if hideDay != Int(AppZone.todayJd()) && UserDefaults.standard.string(forKey: "qa_thay_float") != "off" {
+                    Button { open = true } label: {
+                        ThayAvatar(size: 52)
+                            .padding(3)
+                            .background(Circle().fill(LAColor.paper))
+                            .overlay(Circle().stroke(LAColor.lunar.opacity(0.45), lineWidth: 1.5))
+                            .shadow(color: Color.black.opacity(0.18), radius: 8, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 16).padding(.bottom, 20)
+                    .accessibilityLabel("Hỏi Thầy Lão Đại về màn này")
+                    .contextMenu {
+                        Button("Ẩn hôm nay") { hideDay = Int(AppZone.todayJd()) }
+                    }
+                }
+            }
+            .fullScreenCover(isPresented: $open) {
+                NavigationStack { ThayView(screen: screen, suggestions: suggestions, extra: extra) }
+            }
+    }
+}
+
+extension View {
+    /// Gắn nút Thầy nổi cho màn [screen]; [extra] dựng bối cảnh lúc mở (đọc trạng thái mới nhất của màn).
+    func thayFloat(_ screen: String, suggestions: [String] = [], extra: @escaping () -> String = { "" }) -> some View {
+        modifier(ThayFloat(screen: screen, suggestions: suggestions, extra: extra))
     }
 }
