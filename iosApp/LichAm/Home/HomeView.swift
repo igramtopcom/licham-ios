@@ -95,6 +95,7 @@ struct HomeView: View {
             HolidayReminderStore.shared.refreshAuth()
             HolidayReminderStore.shared.sync()
             EventStore.shared.sync()
+            TetBookStore.shared.sync()
         }
     }
 }

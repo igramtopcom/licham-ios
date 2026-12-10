@@ -43,7 +43,7 @@ enum SheetMotifs {
     }
 
     /// Hoa đào năm cánh tròn gộp một Path (chỗ cánh chồng nhau không đậm hơn); nhị nét mảnh.
-    private static func blossom(_ ctx: inout GraphicsContext, _ c: CGPoint, _ r: CGFloat, _ rot: Double, _ petal: Color, _ heart: Color, _ u: CGFloat) {
+    static func blossom(_ ctx: inout GraphicsContext, _ c: CGPoint, _ r: CGFloat, _ rot: Double, _ petal: Color, _ heart: Color, _ u: CGFloat) {
         var path = Path()
         for i in 0..<5 {
             let ang = (rot - 90 + Double(i) * 72) * .pi / 180

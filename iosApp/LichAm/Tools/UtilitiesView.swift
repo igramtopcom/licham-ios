@@ -77,6 +77,7 @@ struct UtilitiesView: View {
                 else if code == "laban" { CompassView() }
                 else if code == "xemtuoi" { XemTuoiView() }
                 else if code == "xongdat" { XongDatView() }
+                else if code == "sotet" { SoTetView() }
                 else if code == "laban:house" { CompassView(start: "measure", returnsHouse: true) }
                 else if code.hasPrefix("laban:") { CompassView(start: String(code.dropFirst(6))) }
                 else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
@@ -120,6 +121,7 @@ struct UtilitiesView: View {
         if UserDefaults.standard.string(forKey: "qa_laban") == "1" { return ["laban"] }
         if UserDefaults.standard.string(forKey: "qa_tuoi") == "1" { return ["xemtuoi"] }
         if UserDefaults.standard.string(forKey: "qa_xong") == "1" { return ["xongdat"] }
+        if UserDefaults.standard.string(forKey: "qa_sotet") == "1" { return ["sotet"] }
         if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
             return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
         }
@@ -487,7 +489,7 @@ struct UtilitiesView: View {
             cell("gio", .thoCung, .flat("Gio"), "Ngày giỗ", .tab(1)),
             cell("CUNG_SAO_GIAI_HAN", .thoCung, HubIcon.purpose("CUNG_SAO_GIAI_HAN"), "Cúng sao\ngiải hạn", .route("CUNG_SAO_GIAI_HAN")),
             cell("xongdat", .thoCung, .flat("XongDat"), "Tuổi xông đất", .route("xongdat")),
-            soon("sotet", .thoCung, .flat("SoTet"), "Sổ Tết"),
+            cell("sotet", .thoCung, .flat("SoTet"), "Sổ Tết", desc: "Việc Tết theo phong tục, từ 23 tháng Chạp đến Rằm tháng Giêng", .route("sotet")),
         ]
         let tyYear = HubSearch.tuViYear(today)
         c.dong = [
@@ -714,7 +716,7 @@ enum HubSearch {
         Tool(key: "xongdat", title: "Chọn tuổi xông đất", place: "Thờ cúng · Tết, mùng 1", icon: .flat("XongDat"), tone: .thoCung,
              keywords: ["xông đất", "xông nhà", "đạp đất", "mở hàng tết", "tuổi xông đất", "tết"], route: "xongdat"),
         Tool(key: "sotet", title: "Sổ Tết", place: "Thờ cúng · việc Tết theo phong tục", icon: .flat("SoTet"), tone: .thoCung,
-             keywords: ["sổ tết", "việc tết", "tết", "dọn nhà", "tảo mộ"], route: nil),
+             keywords: ["sổ tết", "việc tết", "tết", "dọn nhà", "tảo mộ"], route: "sotet"),
         Tool(key: "gieoque", title: "Gieo quẻ", place: "Tử vi · rút quẻ, gieo đồng xu Kinh Dịch", icon: .flat("GieoQue"), tone: .dong,
              keywords: ["gieo quẻ", "quẻ", "xin quẻ", "rút quẻ", "xin xăm", "kinh dịch", "đồng xu"], route: nil),
         Tool(key: "laso", title: "Lá số tử vi", place: "Tử vi · lập lá số, 12 cung, đại vận", icon: .flat("LaSo"), tone: .dong,

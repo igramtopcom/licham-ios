@@ -29,6 +29,8 @@ enum LAType {
     static let caps = gilroy(12, bold: true)
     /// Hướng tốt nhất trên đầu sơn mài Xem hướng (Android Type.greeting cỡ 34), ngoại lệ như số ngày to.
     static let heroWord = gilroy(34, bold: true)
+    /// Tên năm trên bìa Sổ Tết ("Xuân Đinh Mùi", Android Type.greeting cỡ 28), trong giới hạn chữ to 28.
+    static let coverTitle = gilroy(28, bold: true)
     /// Chữ vừa (độ đậm Medium) cho nhãn "Dương lịch / Âm lịch", chip thường.
     static let secondaryMedium = Font.custom("SVN-GilroyMedium", size: 15, relativeTo: .body)
 

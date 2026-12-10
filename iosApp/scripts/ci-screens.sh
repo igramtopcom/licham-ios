@@ -167,6 +167,13 @@ xshot xong-guest light large 2026-12-09 10 -qa_tab 2 -qa_xong 1 -qa_birth 1989 -
 xshot xong-band light large 2026-12-09 10 -qa_tab 2 -qa_xong 1 -qa_birth 1989 -qa_gender m -qa_xong_band 1
 xshot xong-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_xong 1 -qa_birth 1989 -qa_gender m
 xshot xong-empty light large 2026-12-09 10 -qa_tab 2 -qa_xong 1
+xshot sotet-main light large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m
+xshot sotet-don light large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -qa_sotet_at s0
+xshot sotet-chap light large 2027-01-30 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -tetbook.done.2027 '(tao,taomo,baosai)' -qa_sotet_at s0
+xshot sotet-tet dark large 2027-02-07 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -tetbook.done.2027 '(tao,taomo,baosai,banhchung,tatnien,giaothua,mung1)'
+xshot sotet-an dark large 2027-02-07 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m -qa_sotet_at s1
+xshot sotet-hidden light large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -tetbook.hidden.2027 '(mohang,thantai)' -qa_sotet_at hidden
+xshot sotet-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_sotet 1 -qa_birth 1989 -qa_gender m
 xshot laban-measure light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_compass_tab measure
 xshot laban-match light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 225 -qa_birth 1990 -qa_gender m
 xshot laban-eight light large 2026-12-09 10 -qa_tab 2 -qa_laban 1 -qa_heading 100 -qa_birth 1990 -qa_gender m -qa_compass_at eight
