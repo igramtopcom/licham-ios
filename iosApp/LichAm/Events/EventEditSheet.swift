@@ -24,6 +24,7 @@ struct EventEditSheet: View {
     @State private var reminders: Set<Int> = [1, 7]
     @State private var remindAt = Date()
     @State private var eve = false
+    @State private var weekend = false
     @State private var hasTime = false
     @State private var timeAt = Date()
     @State private var note = ""
@@ -241,6 +242,17 @@ struct EventEditSheet: View {
             }
             .tint(LAColor.accFill)
             .disabled(reminders.isEmpty)
+            if AppZone.abroad || weekend {
+                Toggle(isOn: $weekend) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Cuối tuần trước ngày giỗ").font(LAType.secondary).foregroundColor(LAColor.ink)
+                        Text("Nhiều nhà ở xa làm giỗ vào thứ Bảy trước ngày giỗ, vì lệ xưa giỗ làm trước chứ không làm sau. Tùy nếp nhà. App nhắc vào tối thứ Năm cho kịp sửa soạn.")
+                            .font(LAType.label).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(LAColor.accFill)
+                .disabled(reminders.isEmpty)
+            }
         }
         if !reminders.isEmpty {
             HStack {
@@ -270,11 +282,12 @@ struct EventEditSheet: View {
     }
 
     private var draft: UserEvent {
-        EventText.shared.makeEvent(
+        let e = EventText.shared.makeEvent(
             id: initial?.id ?? "e\(Int(Date().timeIntervalSince1970 * 1000))", type: type, title: title.isEmpty ? type.label : title,
             lunar: lunar, year: Int32(rep == .once && year == 0 ? nowYear : year), month: Int32(month), day: Int32(day), leap: leap,
             rep: rep.kotlin, reminders: ki(reminders.sorted()), remindAt: Int32(minutes(remindAt)),
             timeAt: Int32(hasTime ? minutes(timeAt) : -1), note: note, eve: eve)
+        return EventText.shared.withWeekend(e: e, on: weekend && !reminders.isEmpty)
     }
 
     private var invalid: String? {
@@ -284,7 +297,7 @@ struct EventEditSheet: View {
 
     private var dirty: Bool {
         guard loaded else { return false }
-        if let i = initial { return !EventText.shared.keepExtras(e: draft, from: i).isEqual(i) }
+        if let i = initial { return !EventText.shared.withWeekend(e: EventText.shared.keepExtras(e: draft, from: i), on: draft.weekend).isEqual(i) }
         return !title.isEmpty || !note.isEmpty
     }
 
@@ -293,7 +306,7 @@ struct EventEditSheet: View {
         lunar = t.lunar
         rep = Repeat_(EventText.shared.repeatOfType(t: t))
         reminders = Set(t.reminders.map { Int($0.int32Value) })
-        if t.code != "gio" { eve = false }
+        if t.code != "gio" { eve = false; weekend = false }
     }
 
     private func load() {
@@ -302,7 +315,7 @@ struct EventEditSheet: View {
             type = e.type; title = e.title; lunar = e.lunar; day = Int(e.day); month = Int(e.month); year = Int(e.year); leap = e.leap
             rep = Repeat_(EventText.shared.repeatOf(e: e))
             reminders = Set(EventText.shared.reminderList(e: e).map { Int($0.int32Value) })
-            remindAt = date(Int(e.remindAt)); eve = e.eve
+            remindAt = date(Int(e.remindAt)); eve = e.eve; weekend = e.weekend
             if let t = e.timeAt { hasTime = true; timeAt = date(Int(t.int32Value)) }
             note = e.note
         } else {
@@ -323,7 +336,7 @@ struct EventEditSheet: View {
 
     private func save() {
         guard invalid == nil else { return }
-        onSave(EventText.shared.keepExtras(e: draft, from: initial))
+        onSave(EventText.shared.withWeekend(e: EventText.shared.keepExtras(e: draft, from: initial), on: draft.weekend))
         dismiss()
     }
 }

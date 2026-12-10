@@ -487,6 +487,9 @@ object EventText {
     /** Kiểu lặp (tên `repeat` trùng từ khóa Swift). */
     fun repeatOf(e: UserEvent): Repeat = e.repeat
 
+    /** Bật / tắt nhắc "Cuối tuần trước ngày giỗ" (chỉ giỗ). */
+    fun withWeekend(e: UserEvent, on: Boolean): UserEvent = e.copy(weekend = on && e.type == EventType.GIO)
+
     fun repeatOfType(t: EventType): Repeat = t.repeat
 
     /** Các loại sự kiện theo thứ tự hiện ở bảng chọn. */

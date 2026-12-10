@@ -18,6 +18,8 @@ struct DayDetailView: View {
     @State private var mine = true
     /// Tuổi đang xem tạm (không ghi đè năm sinh); nil là tuổi của mình.
     @State private var viewYear: Int? = nil
+    /// Mở theo tuổi người thân (màn Người thân): chip tuổi chọn sẵn tuổi đó.
+    var forYear: Int? = nil
     @State private var recentYears: [Int] = []
     @State private var otherAge = false
     @State private var editBirth = false
@@ -77,6 +79,7 @@ struct DayDetailView: View {
                 if c != compact { withAnimation(.easeInOut(duration: 0.18)) { compact = c } }
             }
             .onAppear {
+                if let y = forYear, viewYear == nil, y != profile.birthYear { viewYear = y }
                 if let target = UserDefaults.standard.string(forKey: "qa_detail_scroll"), !target.isEmpty {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo(target, anchor: .top) }
                 }

@@ -45,6 +45,15 @@ struct PersonalView: View {
                             value: mine > 0 ? String(mine) : nil, ink: LAColor.lunar) {
                             NotificationCenter.default.post(name: .openTab, object: 1)
                         }
+                        let tvy = TuViNamUi.shared.defaultYear(today: AppZone.todayJd())
+                        let g = Int32(profile.genderCode)
+                        link("sparkles", MemberUi.shared.tuViNamTitle(lunarYear: tvy),
+                             sub: MemberUi.shared.tuViNamSub(year: profile.birthYear.map { KotlinInt(int: Int32($0)) }, gender: g, lunarYear: tvy), route: "tuvinam:\(tvy)", ink: LAColor.lunar)
+                        link("circle.grid.3x3", "Lá số tử vi", sub: LSStore.shared.list.isEmpty ? "Lập lá số từ ngày giờ sinh" : "Lá số đã lập · xem lại, luận giải", route: "laso", ink: LAColor.lunar)
+                        link("house", "Hướng hợp tuổi", sub: profile.birthYear == nil ? "Nhập năm sinh để xem hướng hợp tuổi" : MemberUi.shared.huongSub(gender: g), route: "huong")
+                        link("safari", "La bàn hợp tuổi",
+                             sub: profile.birthYear.map { MemberUi.shared.compassSub(year: Int32($0), gender: g) } ?? "Nhập năm sinh để xem hướng hợp tuổi",
+                             route: profile.birthYear.map { "laban:" + MemberUi.shared.compassStart(year: Int32($0), gender: g, name: "Bạn") } ?? "laban:auto")
                         link("arrow.left.arrow.right", "Đổi ngày âm dương", sub: "Ngày giỗ, sinh nhật âm các năm tới", route: "convert")
                         link("book.closed", "Văn khấn", sub: "Bài khấn đã ghim, thông tin người khấn", route: "vk", ink: LAColor.lunar)
                     }
@@ -130,6 +139,9 @@ struct PersonalView: View {
                 else if r.hasPrefix("member:") { MemberDetailView(id: String(r.dropFirst(7))) }
                 else if r.hasPrefix("day:"), let jd = Int32(r.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
                 else if r.hasPrefix("tuvinam:") { TuViNamView(year: Int(r.dropFirst(8))) }
+                else if r == "laso" { LaSoView() }
+                else if r == "huong" { HuongView(roomCode: "nha") }
+                else if r.hasPrefix("laban:") { CompassView(start: String(r.dropFirst(6))) }
                 else if r == "house-days" { PickDaysView(purpose: Purpose.companion.ofCode(code: "DONG_THO")) }
             }
         }

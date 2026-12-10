@@ -5,6 +5,8 @@ import LichAmCore
 /// ngày (năm âm hoặc tháng), ngày nên tránh. Bộ tính và chữ ở lõi (`PickPages`), cùng nội dung với Android.
 struct PickDaysView: View {
     let purpose: Purpose
+    /// Xem cho tuổi người thân (từ màn Người thân); nil là tuổi chủ máy.
+    var forYear: Int? = nil
     @ObservedObject private var profile = ProfileStore.shared
     @State private var plan: PickPlan?
     @State private var planKey = ""
@@ -253,7 +255,7 @@ struct PickDaysView: View {
             if ritualLeader > 0 { out.append(Person(role: "Người đứng lễ", year: Int32(ritualLeader))) }
             return out
         }
-        guard let y = profile.birthYear else { return [] }
+        guard let y = forYear ?? profile.birthYear else { return [] }
         if purpose.code == "KE_GIUONG" && bedPartner > 0 {
             let f = profile.female
             let (a, b) = f == true ? ("Vợ", "Chồng") : f == false ? ("Chồng", "Vợ") : ("Người nằm", "Người nằm cùng")
@@ -432,7 +434,7 @@ struct PickDaysView: View {
                 if profile.groom == nil || profile.bride == nil {
                     smallLink("Chưa biết tuổi? Xem ngày tốt chung") { noAge = true }
                 }
-            } else if let y = profile.birthYear {
+            } else if let y = forYear ?? profile.birthYear {
                 HStack(spacing: 10) {
                     Image(systemName: "person.crop.circle").font(.system(size: 22)).foregroundColor(LAColor.acc)
                     VStack(alignment: .leading, spacing: 1) {
@@ -673,7 +675,7 @@ struct PickDaysView: View {
     @ViewBuilder private var specialCards: some View {
         switch purpose.code {
         case "CUNG_SAO_GIAI_HAN":
-            let y = noAge ? nil : profile.birthYear
+            let y = noAge ? nil : forYear ?? profile.birthYear
             PickStarCard(s: SpecialUi.shared.star(birthYear: y.map { KotlinInt(int: Int32($0)) }, female: (starFemale ?? profile.female).map { KotlinBoolean(bool: $0) }, today: today),
                          onFemale: { starFemale = $0 }, onAddAge: { asking = AgeAsk(who: "me", title: roleTitle, current: nil) }, onOpen: open)
         case "THI_CU":

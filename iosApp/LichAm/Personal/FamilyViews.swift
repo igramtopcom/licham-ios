@@ -146,6 +146,8 @@ struct MemberDetailView: View {
     @State private var editing = false
     @State private var confirmDelete = false
     @State private var fact: String?
+    @State private var compat = false
+    @ObservedObject private var profile = ProfileStore.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -187,6 +189,8 @@ struct MemberDetailView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                linksCard(m, gender: g)
+                birthdayCard(m)
                 HStack(spacing: 12) {
                     Button { editing = true } label: {
                         Label("Sửa", systemImage: "pencil").font(LAType.bodyStrong).foregroundColor(LAColor.acc)
@@ -210,6 +214,116 @@ struct MemberDetailView: View {
                isPresented: Binding(get: { fact != nil }, set: { if !$0 { fact = nil } })) {
             Button("Đã hiểu", role: .cancel) { fact = nil }
         } message: { Text(fact.map { ProfileFacts.shared.infoBody(key: $0, year: m.year, gender: g) } ?? "") }
+        .alert(compatLines(m).first ?? "", isPresented: $compat) {
+            Button("Đóng", role: .cancel) {}
+        } message: { Text(compatLines(m).dropFirst().joined(separator: "\n") + "\n\n" + MemberUi.shared.COMPAT_NOTE) }
+    }
+
+    private func compatLines(_ m: FamilyMember) -> [String] {
+        guard let my = profile.birthYear else { return [] }
+        return MemberUi.shared.compat(myYear: Int32(my), year: m.year)
+    }
+
+    /// Nhóm "Xem cho …": ngày theo tuổi, tìm ngày tốt, hướng, la bàn, hợp tuổi với chủ máy (PersonDetailScreen Android).
+    private func linksCard(_ m: FamilyMember, gender g: Int32) -> some View {
+        let label = Family.shared.display(m: m)
+        let cc = MemberUi.shared.canChi(year: m.year)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("Xem cho \(label)").font(LAType.secondaryStrong).foregroundColor(LAColor.ink2).padding(.bottom, 6)
+            VStack(spacing: 0) {
+                NavigationLink { DayDetailView(jd: AppZone.todayJd(), todayJd: AppZone.todayJd(), forYear: Int(m.year)) } label: {
+                    linkRow("calendar", "Ngày tốt xấu theo tuổi \(cc)", "Hôm nay, và chọn ngày khác")
+                }
+                Divider().padding(.leading, 52)
+                NavigationLink { MemberPurposeList(year: Int(m.year), label: label) } label: {
+                    linkRow("magnifyingglass", "Tìm ngày tốt cho việc…", "Cưới hỏi, khai trương, làm nhà…")
+                }
+                Divider().padding(.leading, 52)
+                NavigationLink { HuongView(roomCode: "nha") } label: {
+                    linkRow("house", "Hướng hợp tuổi", MemberUi.shared.huongSub(gender: g))
+                }
+                Divider().padding(.leading, 52)
+                NavigationLink { CompassView(start: MemberUi.shared.compassStart(year: m.year, gender: g, name: m.name)) } label: {
+                    linkRow("safari", "La bàn hợp tuổi \(label)", MemberUi.shared.compassSub(year: m.year, gender: g))
+                }
+                if let my = profile.birthYear {
+                    Divider().padding(.leading, 52)
+                    Button { compat = true } label: {
+                        linkRow("person.2", "Tuổi \(label) hợp với bạn không?", "\(cc) và \(MemberUi.shared.canChi(year: Int32(my)))")
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(LAColor.paper))
+        }
+    }
+
+    private func linkRow(_ icon: String, _ title: String, _ sub: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundColor(LAColor.acc).frame(width: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(LAType.bodyStrong).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                Text(sub).font(LAType.label).foregroundColor(LAColor.ink3).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(LAColor.ink3)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10).frame(minHeight: 56).contentShape(Rectangle())
+    }
+
+    /// Sinh nhật: bật nhắc, lần tới, nhắc theo âm hay dương (đồng bộ sự kiện Sinh nhật ở tab Sự kiện).
+    private func birthdayCard(_ m: FamilyMember) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(text: "Sinh nhật")
+            if !m.hasDate {
+                Text("Chưa có ngày sinh nên chưa nhắc được. Bấm \"Sửa\" để thêm ngày sinh.").font(LAType.secondary).foregroundColor(LAColor.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Toggle(isOn: Binding(get: { m.remind }, set: { on in update(m, remind: on, lunar: m.remindLunar) })) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Nhắc sinh nhật").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                        if let n = MemberUi.shared.nextBirthday(m: m, today: AppZone.todayJd()) {
+                            Text(n).font(LAType.label).foregroundColor(LAColor.ink3)
+                        }
+                    }
+                }
+                .tint(LAColor.accFill)
+                if m.remind {
+                    Text("Nhắc theo").font(LAType.labelStrong).foregroundColor(LAColor.ink2)
+                    DetailSegmented(options: ["Âm lịch", "Dương lịch"], selected: Binding(get: { m.remindLunar ? 0 : 1 }, set: { i in
+                        update(m, remind: true, lunar: i == 0)
+                    }))
+                }
+            }
+        }
+        .card()
+    }
+
+    private func update(_ m: FamilyMember, remind: Bool, lunar: Bool) {
+        if let n = Family.shared.make(id: m.id, relation: m.relation, name: m.name, gender: m.gender, year: m.year, dy: m.dy, dm: m.dm, dd: m.dd,
+                                      remind: remind, remindLunar: lunar, hour: m.hour) {
+            store.upsert(n)
+        }
+    }
+}
+
+/// "Tìm ngày tốt cho việc…" của một người thân: chọn việc rồi xem ngày theo tuổi người đó.
+struct MemberPurposeList: View {
+    let year: Int
+    let label: String
+    var body: some View {
+        List {
+            Section {
+                ForEach(PurposeCardUi.shared.allPurposes().filter { $0.code != "TOT_XAU_CHUNG" }, id: \.code) { p in
+                    NavigationLink(p.shortName) { PickDaysView(purpose: p, forYear: year) }
+                        .font(LAType.body).foregroundColor(LAColor.ink)
+                }
+            } footer: {
+                Text("Xem theo tuổi \(label) (\(MemberUi.shared.canChi(year: Int32(year))) \(String(year))).").font(LAType.label)
+            }
+        }
+        .navigationTitle("Tìm ngày tốt cho \(label)")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
