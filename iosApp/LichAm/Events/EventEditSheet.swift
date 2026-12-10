@@ -307,11 +307,10 @@ struct EventEditSheet: View {
             remindAt = date(7 * 60)
             let jd = presetJd ?? today
             let s = LunarCalendar.shared.jdToDate(jd: jd)
-            if lunar {
-                let l = EventText.shared.lunarOf(jd: jd)
-                day = Int(l.day); month = Int(l.month)
-            } else { day = Int(s.day); month = Int(s.month) }
-            year = 0
+            let l = EventText.shared.lunarOf(jd: jd)
+            if lunar { day = Int(l.day); month = Int(l.month); leap = l.isLeap } else { day = Int(s.day); month = Int(s.month) }
+            // Mở từ Đổi ngày: giữ năm của ngày đã chọn (năm mất, năm sinh); mở thường thì để trống năm.
+            year = presetJd == nil ? 0 : Int(lunar ? l.year : s.year)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { titleFocus = true }
         }
         loaded = true

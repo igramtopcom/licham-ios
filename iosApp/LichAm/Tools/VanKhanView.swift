@@ -20,6 +20,13 @@ final class VanKhanPrefs: ObservableObject {
         }
     }
 
+    /// Đọc lại sau khi mở tệp sao lưu hoặc xóa dữ liệu.
+    func reload() {
+        favorites = d.stringArray(forKey: "vk.fav") ?? []
+        recents = d.stringArray(forKey: "vk.recent") ?? []
+        fields = d.dictionary(forKey: "vk.fields") as? [String: String] ?? [:]
+    }
+
     func isFavorite(_ id: String) -> Bool { favorites.contains(id) }
 
     func toggleFavorite(_ id: String) {

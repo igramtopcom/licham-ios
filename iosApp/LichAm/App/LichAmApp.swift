@@ -24,6 +24,8 @@ struct MainTabView: View {
     @State private var tab = MainTabView.qaTab()
     @State private var tet = MainTabView.tetNow()
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("settings.theme") private var theme = "system"
+    @AppStorage("settings.text") private var textSize = "system"
 
     /// CI chụp màn: qa_tab mở thẳng một tab (0 Lịch, 1 Sự kiện, 2 Tiện ích, 3 Cá nhân).
     static func qaTab() -> Int { min(max(UserDefaults.standard.integer(forKey: "qa_tab"), 0), 3) }
@@ -37,15 +39,32 @@ struct MainTabView: View {
             page(0) { HomeView() }
             page(1) { EventsView() }
             page(2) { UtilitiesView() }
-            page(3) { ComingSoonView(title: "Cá nhân") }
+            page(3) { PersonalView() }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { LATabBar(tab: $tab).environment(\.tone, tet ? .tet : .normal) }
         .tint(LAColor.acc)
         .onChange(of: scenePhase) { if $0 == .active { tet = MainTabView.tetNow() } }
+        .onReceive(NotificationCenter.default.publisher(for: .openTab)) { n in
+            if let i = n.object as? Int { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = i } }
+        }
+        .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
+        .modifier(AppTextSize(code: textSize))
     }
 
     private func page<V: View>(_ i: Int, @ViewBuilder _ v: () -> V) -> some View {
         v().opacity(tab == i ? 1 : 0).allowsHitTesting(tab == i).accessibilityHidden(tab != i)
+    }
+}
+
+/// Cỡ chữ của app (Cá nhân, Cài đặt): "Theo máy" giữ cỡ chữ hệ thống; "Lớn hơn", "Rất lớn" ghim cỡ Dynamic Type.
+private struct AppTextSize: ViewModifier {
+    let code: String
+    func body(content: Content) -> some View {
+        switch code {
+        case "large": content.dynamicTypeSize(.xxLarge)
+        case "xlarge": content.dynamicTypeSize(.xxxLarge)
+        default: content
+        }
     }
 }
 

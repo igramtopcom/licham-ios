@@ -71,6 +71,8 @@ struct PrayerSheet: View {
     /// Bộ giá trị đọc bài: ô chung đã điền, người mất (theo giỗ hoặc theo bài), tự điền theo ngày.
     private var values: [String: String] {
         var stored = prefs.fields
+        // Tên người khấn chưa điền: lấy tên trong hồ sơ Cá nhân (như VanKhanStore.defaults Android).
+        if (stored["ten_nguoi_khan"] ?? "").isEmpty, !ProfileStore.shared.name.isEmpty { stored["ten_nguoi_khan"] = ProfileStore.shared.name }
         if stored["nam_sinh"] == nil, let by = ProfileStore.shared.birthYear, by > 0 {
             stored["nam_sinh"] = PrayerFill.shared.birthYearText(year: Int32(by))
         }

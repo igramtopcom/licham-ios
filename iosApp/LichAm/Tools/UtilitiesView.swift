@@ -14,6 +14,7 @@ struct UtilitiesView: View {
                     Text("Tiện ích").font(LAType.greeting).foregroundColor(LAColor.ink)
                         .padding(.horizontal, 4).padding(.top, 8)
                         .accessibilityAddTraits(.isHeader)
+                    convertCard
                     pickCard
                     worshipCard
                     Text("La bàn, tử vi và các công cụ khác đang được làm cho iPhone.")
@@ -25,19 +26,47 @@ struct UtilitiesView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { code in
                 if code == "vk" { VanKhanView() }
+                else if code == "convert" { ConvertView() }
+                else if code.hasPrefix("day:"), let jd = Int32(code.dropFirst(4)) { DayDetailView(jd: jd, todayJd: AppZone.todayJd()) }
                 else if code.hasPrefix("vk:") { VanKhanCategoryView(key: String(code.dropFirst(3))) }
                 else { PickDaysView(purpose: Purpose.companion.ofCode(code: code)) }
             }
         }
     }
 
-    /// CI: qa_pick mở thẳng một việc (mã Purpose); qa_vk mở Văn khấn ("list", "demo") hoặc một nhóm ("cat:gia").
+    /// CI: qa_pick mở thẳng một việc (mã Purpose); qa_vk mở Văn khấn ("list", "demo") hoặc một nhóm ("cat:gia");
+    /// qa_convert mở Đổi ngày ("s" từ dương, "l" từ âm).
     private static func qaPath() -> [String] {
+        if let c = UserDefaults.standard.string(forKey: "qa_convert"), !c.isEmpty {
+            UserDefaults.standard.set(c == "l", forKey: "convert.lunarFrom")
+            return ["convert"]
+        }
         if let c = UserDefaults.standard.string(forKey: "qa_pick"), !c.isEmpty { return [c] }
         if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
             return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
         }
         return []
+    }
+
+    /// Đổi ngày âm dương: ô lớn đầu trang, hiện sẵn hôm nay âm lịch là ngày nào.
+    private var convertCard: some View {
+        let t = AppZone.todayJd()
+        let l = EventText.shared.lunarOf(jd: t)
+        return NavigationLink(value: "convert") {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.left.arrow.right").font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.acc)
+                    .frame(width: 40, height: 40).background(Circle().fill(LAColor.accContainer))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Đổi ngày âm dương").font(LAType.title).foregroundColor(LAColor.ink)
+                    Text("Hôm nay \(l.day)/\(l.month)\(l.isLeap ? " nhuận" : "") âm lịch · ngày giỗ các năm tới").font(LAType.label).foregroundColor(LAColor.ink3)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.acc)
+            }
+            .padding(16)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LAColor.paper))
+        }
+        .buttonStyle(.plain)
     }
 
     /// Thờ cúng: Văn khấn (đủ bài, tìm, lễ sắp tới). Tông nâu đồng của thờ cúng.

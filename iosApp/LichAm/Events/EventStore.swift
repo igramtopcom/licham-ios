@@ -25,6 +25,25 @@ final class EventStore: ObservableObject {
         if !e.reminders.isEmpty { askPermission() } else { sync() }
     }
 
+    /// Thêm các sự kiện chưa có (theo id) từ tệp sao lưu; trả về số sự kiện đã thêm.
+    @discardableResult
+    func addMissing(_ list: [UserEvent]) -> Int {
+        var ids = Set(events.map(\.id))
+        var added = 0
+        for e in list where events.count < Int(BackupFile.shared.MAX_EVENTS) && ids.insert(e.id).inserted {
+            events.append(e); added += 1
+        }
+        if added > 0 { persist(); sync() }
+        return added
+    }
+
+    /// Xóa hết sự kiện (Cá nhân, Xóa dữ liệu).
+    func deleteAll() {
+        events = []
+        persist()
+        sync()
+    }
+
     func delete(id: String) {
         events.removeAll { $0.id == id }
         persist()

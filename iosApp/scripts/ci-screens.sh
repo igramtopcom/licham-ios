@@ -118,3 +118,12 @@ xshot vk-cat light large 2026-12-09 10 -qa_tab 2 -qa_vk cat:gia
 xshot prayer-gio light large 2026-12-09 10 -qa_tab 1 -qa_events demo -qa_event open -qa_prayer gio
 xshot prayer-fill light large 2026-12-09 10 -qa_tab 1 -qa_events demo -qa_event open -qa_prayer fill
 xshot prayer-pray dark large 2026-12-09 10 -qa_tab 1 -qa_events demo -qa_event open -qa_prayer pray
+xshot convert-solar light large 2026-12-09 10 -qa_tab 2 -qa_convert s -qa_events demo
+xshot convert-lunar light large 2026-12-09 10 -qa_tab 2 -qa_convert l -qa_events demo
+xshot convert-dark dark large 2026-12-09 10 -qa_tab 2 -qa_convert l
+xshot personal-guest light large 2026-12-09 10 -qa_tab 3
+xshot personal light large 2026-12-09 10 -qa_tab 3 -qa_birth 1990 -qa_events demo -qa_family demo
+xshot personal-dark dark large 2026-12-09 10 -qa_tab 3 -qa_birth 1966
+xshot personal-edit light large 2026-12-09 10 -qa_tab 3 -qa_profile edit
+xshot personal-data light large 2026-12-09 10 -qa_tab 3 -qa_profile data -qa_events demo
+xshot personal-member light large 2026-12-09 10 -qa_tab 3 -qa_profile member

@@ -17,6 +17,8 @@ enum LAType {
     /// Chỉ nhãn nhỏ dạng chip.
     static let chip = gilroy(12, bold: true)
     static let stripDay = gilroy(20, bold: true)
+    /// Số ngày, tháng, năm trong ô nhập Đổi ngày (ngày to tối đa 28).
+    static let dateField = gilroy(26, bold: true)
     /// Chữ nhỏ của dải tuần (thứ, số âm): 13, như `Meta` ở CalendarStrip.kt.
     static let meta = gilroy(13)
     static let metaStrong = gilroy(13, bold: true)

@@ -16,6 +16,24 @@ final class HolidayReminderStore: ObservableObject {
     var mungMot: Bool { d.object(forKey: "rem.m1") as? Bool ?? true }
     var at: Int32 { Int32(d.object(forKey: "rem.at") as? Int ?? 7 * 60) }
 
+    var atDate: Date {
+        Calendar.current.date(bySettingHour: Int(at) / 60, minute: Int(at) % 60, second: 0, of: Date()) ?? Date()
+    }
+
+    /// Công tắc cả loạt Rằm, Mùng 1 và giờ nhắc (Cá nhân, Cài đặt): đổi xong hẹn lại thông báo.
+    func setRam(_ v: Bool) { d.set(v, forKey: "rem.ram"); changed(v) }
+    func setMungMot(_ v: Bool) { d.set(v, forKey: "rem.m1"); changed(v) }
+    func setAt(_ date: Date) {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        d.set((c.hour ?? 7) * 60 + (c.minute ?? 0), forKey: "rem.at")
+        changed(false)
+    }
+
+    private func changed(_ turnedOn: Bool) {
+        objectWillChange.send()
+        if turnedOn { askPermission() } else { sync() }
+    }
+
     private init() {
         on = d.stringArray(forKey: "rem.on") ?? []
         off = d.stringArray(forKey: "rem.off") ?? []

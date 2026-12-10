@@ -9,6 +9,8 @@ final class ProfileStore: ObservableObject {
     @Published var birthYear: Int? { didSet { put(birthYear, "profile.birthYear") } }
     /// Giới tính (nữ không xét Kim Lâu làm nhà); nil là chưa rõ.
     @Published var female: Bool? { didSet { if let f = female { d.set(f, forKey: "profile.female") } else { d.removeObject(forKey: "profile.female") } } }
+    /// Tên trong hồ sơ (điền sẵn tên người khấn ở Văn khấn).
+    @Published var name: String { didSet { d.set(name, forKey: "profile.name") } }
     @Published var groom: Int? { didSet { put(groom, "pick.groom") } }
     @Published var bride: Int? { didSet { put(bride, "pick.bride") } }
 
@@ -16,9 +18,13 @@ final class ProfileStore: ObservableObject {
         // CI chụp màn: qa_birth đặt năm sinh, qa_groom / qa_bride đặt tuổi cưới.
         birthYear = Self.int(d, "qa_birth") ?? Self.int(d, "profile.birthYear")
         female = d.object(forKey: "profile.female") as? Bool
+        name = d.string(forKey: "profile.name") ?? ""
         groom = Self.int(d, "qa_groom") ?? Self.int(d, "pick.groom")
         bride = Self.int(d, "qa_bride") ?? Self.int(d, "pick.bride")
     }
+
+    /// -1 chưa rõ, 0 nam, 1 nữ (cách core ProfileFacts nhận giới tính).
+    var genderCode: Int { female.map { $0 ? 1 : 0 } ?? -1 }
 
     private func put(_ v: Int?, _ key: String) {
         if let v { d.set(v, forKey: key) } else { d.removeObject(forKey: key) }
