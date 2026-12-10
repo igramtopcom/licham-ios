@@ -52,7 +52,7 @@ xshot() { # tên, giao diện, cỡ chữ, ngày, giờ, rồi các cặp khóa 
     echo "===APP THOÁT: $name==="
     xcrun simctl spawn "$DEV" log show --last 1m --style compact --predicate 'process == "LichAm"' 2>/dev/null | grep -iE "exception|fatal|crash|abort|Uncaught|error" | head -40 || true
     for f in ~/Library/Logs/DiagnosticReports/LichAm*; do [ -f "$f" ] && head -c 5000 "$f" && rm -f "$f"; done
-  elif [ "${DIAG:-}" = "$name" ] || [[ "$name" == convert-* ]]; then
+  elif [ "${DIAG:-}" = "$name" ]; then
     PID=$(xcrun simctl spawn "$DEV" launchctl list 2>/dev/null | grep com.rvn.licham | awk '{print $1}')
     echo "===MẪU LUỒNG CHÍNH: $name (pid $PID)==="
     [ -n "$PID" ] && [ "$PID" != "-" ] && sample "$PID" 2 2>/dev/null | grep -E "LichAm|Kotlin|kfun|SwiftUI" | head -40 || true
@@ -108,7 +108,12 @@ shot detail-tet light large 2027-02-06 9 "" "" "" open
 shot detail-ram-dark dark large 2026-12-23 8 "" "" "" open travel
 # Tiện ích, Xem ngày tốt
 xshot tools light large 2026-12-09 10 -qa_tab 2
-xshot tools-all-dark dark large 2026-12-09 10 -qa_tab 2 -qa_tools all
+xshot tools-mid light large 2026-12-09 10 -qa_tab 2 -qa_hub sec:2
+xshot tools-end light large 2026-12-09 10 -qa_tab 2 -qa_hub sec:5
+xshot tools-search light large 2026-12-09 10 -qa_tab 2 -qa_hub "q:cưới"
+xshot tools-dark dark large 2026-12-22 10 -qa_tab 2
+xshot tools-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_hub sec:1
+xshot tools-all-dark dark large 2026-12-09 10 -qa_tab 2 -qa_tools all -qa_hub sec:1
 xshot pick-wedding light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998
 xshot pick-wedding-list light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_scroll list
 xshot pick-house-full light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1985 -qa_full 1 -qa_span 365

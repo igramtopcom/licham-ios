@@ -1,26 +1,65 @@
 import SwiftUI
 import LichAmCore
 
-/// Tab Tiện ích (UtilitiesScreen Android). Đợt này có mục Xem ngày tốt: 6 việc nhiều người xem, mở ra đủ 20 việc theo 4 nhóm.
-/// Các nhóm khác (thờ cúng, la bàn, tử vi…) thêm ở các đợt sau.
+/// Tab Tiện ích, theo UtilitiesScreen Android (v2): đầu sơn mài kèm ngày âm dương · ô tìm · thanh nhóm dính đầu ·
+/// "Hôm nay" (bốn ô kèm thông tin của hôm nay) · Bạn hay dùng · sáu nhóm Xem ngày, Thờ cúng, Tử vi, Phong thủy, Gia đình,
+/// Chiêm tinh · Hỏi Thầy. Công cụ chưa có trên iPhone hiện mờ "Sắp có", vẫn tìm ra nhưng không bấm được.
+///
+/// "Hôm nay" bên Android là Tử vi, 12 cung, Gieo quẻ, Văn khấn; ba công cụ đầu chưa có trên iPhone nên tạm thay bằng
+/// Xuất hành, Xem một ngày, Đổi ngày (đều chạy được), Văn khấn lên đầu từ hôm trước ngày lễ khấn như Android.
 struct UtilitiesView: View {
     @State private var all = UserDefaults.standard.string(forKey: "qa_tools") == "all"
     @State private var path: [String] = UtilitiesView.qaPath()
+    @State private var query = UtilitiesView.qaQuery()
+    @FocusState private var focused: Bool
+    @State private var checking = false
+    @State private var selected = 0
+    @State private var viewportH: CGFloat = 700
+    @State private var useVersion = 0
+    @State private var dayTitle: String?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var dts
+
+    private var today: Int32 { AppZone.todayJd() }
+    private static let barH: CGFloat = 62
+    private static let sections: [(String, HubTone?)] = [("Hôm nay", nil)] + HubTone.allCases.map { ($0.short, $0) }
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Tiện ích").font(LAType.greeting).foregroundColor(LAColor.ink)
-                        .padding(.horizontal, 4).padding(.top, 8)
-                        .accessibilityAddTraits(.isHeader)
-                    convertCard
-                    pickCard
-                    worshipCard
-                    Text("La bàn, tử vi và các công cụ khác đang được làm cho iPhone.")
-                        .font(LAType.label).foregroundColor(LAColor.ink3).padding(.horizontal, 4)
+            ZStack(alignment: .top) {
+                GeometryReader { g in
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 12, pinnedViews: [.sectionHeaders]) {
+                                header
+                                searchField
+                                if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                                    results(proxy)
+                                } else {
+                                    if focused { suggestions }
+                                    Section(header: categoryBar(proxy)) {
+                                        content(proxy)
+                                    }
+                                }
+                            }
+                            .padding(.bottom, 24)
+                        }
+                        .coordinateSpace(name: "hub")
+                        .scrollDismissesKeyboard(.immediately)
+                        .onPreferenceChange(SectionTop.self) { tops in
+                            let hit = tops.filter { $0.value <= UtilitiesView.barH + 140 }.map(\.key).max() ?? 0
+                            if hit != selected { selected = hit }
+                        }
+                        .onAppear {
+                            viewportH = g.size.height
+                            if let s = UtilitiesView.qaScroll() {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { jump(proxy, s, animated: false) }
+                            }
+                        }
+                    }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 24)
+                // Dải nền che sau thanh trạng thái để nội dung cuộn không đè lên giờ, pin.
+                LAColor.bg.opacity(0.96).frame(height: 0).ignoresSafeArea(edges: .top)
             }
             .background(LAColor.bg.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
@@ -31,14 +70,29 @@ struct UtilitiesView: View {
                 else if code.hasPrefix("vk:") { VanKhanCategoryView(key: String(code.dropFirst(3))) }
                 else { PickDaysView(purpose: Purpose.companion.ofCode(code: code)) }
             }
+            .sheet(isPresented: $checking) {
+                CheckDaySheet(today: today) { jd in
+                    checking = false
+                    path.append("day:\(jd)")
+                }
+            }
+            .task(id: today) {
+                let t = today
+                dayTitle = DayDetails.shared.of(jd: t, todayJd: t, hour: 12, minute: 0).grade.dayTitle
+            }
         }
     }
+
+    // MARK: - CI
 
     /// CI: qa_pick mở thẳng một việc (mã Purpose); qa_vk mở Văn khấn ("list", "demo") hoặc một nhóm ("cat:gia");
     /// qa_convert mở Đổi ngày ("s" từ dương, "l" từ âm).
     private static func qaPath() -> [String] {
         if let c = UserDefaults.standard.string(forKey: "qa_convert"), !c.isEmpty {
-            UserDefaults.standard.set(c == "l", forKey: "convert.lunarFrom")
+            // Chỉ ghi khi khác: ghi UserDefaults làm SwiftUI dựng lại thanh tab, gọi lại hàm này, thành vòng lặp treo màn.
+            if UserDefaults.standard.object(forKey: "convert.lunarFrom") as? Bool != (c == "l") {
+                UserDefaults.standard.set(c == "l", forKey: "convert.lunarFrom")
+            }
             return ["convert"]
         }
         if let c = UserDefaults.standard.string(forKey: "qa_pick"), !c.isEmpty { return [c] }
@@ -48,158 +102,639 @@ struct UtilitiesView: View {
         return []
     }
 
-    /// Đổi ngày âm dương: ô lớn đầu trang, hiện sẵn hôm nay âm lịch là ngày nào.
-    private var convertCard: some View {
-        let t = AppZone.todayJd()
-        let l = EventText.shared.lunarOf(jd: t)
-        return NavigationLink(value: "convert") {
+    /// CI: qa_hub "q:<từ>" điền sẵn ô tìm; "sec:<số>" cuộn tới một nhóm (1 Xem ngày … 6 Chiêm tinh).
+    private static func qaQuery() -> String {
+        guard let v = UserDefaults.standard.string(forKey: "qa_hub"), v.hasPrefix("q:") else { return "" }
+        return String(v.dropFirst(2))
+    }
+
+    private static func qaScroll() -> Int? {
+        guard let v = UserDefaults.standard.string(forKey: "qa_hub"), v.hasPrefix("sec:") else { return nil }
+        return Int(v.dropFirst(4))
+    }
+
+    // MARK: - Đầu tab
+
+    private var header: some View {
+        let l = EventText.shared.lunarOf(jd: today)
+        let big = dts >= .xxLarge
+        return HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(HubText.shared.eyebrow(jd: today, short: big).uppercased())
+                    .font(LAType.caps).tracking(1.2).foregroundColor(HubGold)
+                Text("Tiện ích").font(LAType.greeting).foregroundColor(HubCream)
+                    .accessibilityAddTraits(.isHeader)
+                Text(HubText.shared.lunarLine(jd: today)).font(LAType.secondary).foregroundColor(HubCream.opacity(0.8))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            LacquerSeal(fill: HubTone.ngay.fill, size: big ? 60 : 66) {
+                VStack(spacing: 0) {
+                    Text("\(l.day)").font(LAType.greeting).foregroundColor(HubCream)
+                    if !big { Text("tháng \(l.month)").font(LAType.chip).foregroundColor(HubCream.opacity(0.8)) }
+                }
+            }
+        }
+        .padding(22)
+        .background(LacquerBackground(fill: HubTone.ngay.fill))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .hubShadow(scheme)
+        .padding(.horizontal, 16).padding(.top, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Tìm
+
+    private var searchField: some View {
+        let active = focused || !query.isEmpty
+        return HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass").font(.system(size: 19, weight: .semibold)).foregroundColor(HubTone.ngay.ink)
+                .accessibilityHidden(true)
+            TextField("", text: $query, prompt: Text(dts >= .xLarge ? "Tìm: cưới hỏi, văn khấn" : "Tìm: cưới hỏi, văn khấn, hướng nhà").foregroundColor(LAColor.ink2))
+                .font(LAType.body).foregroundColor(LAColor.ink)
+                .focused($focused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .accessibilityLabel("Tìm tiện ích")
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 22)).foregroundColor(LAColor.ink3)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Xóa tìm kiếm")
+            }
+        }
+        .padding(.leading, 18).padding(.trailing, 6)
+        .frame(minHeight: 56)
+        .background(Capsule().fill(LAColor.paper))
+        .overlay(Capsule().stroke(active ? HubTone.ngay.fill : LAColor.line, lineWidth: active ? 2 : 1.5))
+        .shadow(color: Color.black.opacity(active || scheme == .dark ? 0 : 0.06), radius: 8, x: 0, y: 2)
+        .contentShape(Capsule())
+        .onTapGesture { focused = true }
+        .padding(.horizontal, 16)
+    }
+
+    private var suggestions: some View {
+        box(spacing: 10) {
+            Text("Thử tìm").font(LAType.labelStrong).foregroundColor(LAColor.ink2)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(HubSearch.suggestions, id: \.self) { s in chip(s) { query = s } }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func results(_ proxy: ScrollViewProxy) -> some View {
+        let found = HubSearch.find(query, entries: entries)
+        if found.isEmpty {
+            box(spacing: 8) {
+                Text("Không tìm thấy “\(query.trimmingCharacters(in: .whitespaces))”").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                Text("Thử từ khóa ngắn hơn. Nếu bạn cần chọn ngày cho một việc:").font(LAType.secondary).foregroundColor(LAColor.ink2)
+                chip("Xem đủ \(PurposeCatalog.shared.ALL.count) việc chọn ngày", strong: true) { openAllPurposes(proxy) }
+            }
+        } else {
+            box(spacing: 4) {
+                Text("\(found.count) kết quả").font(LAType.labelStrong).foregroundColor(LAColor.ink2)
+                ForEach(Array(found.enumerated()), id: \.offset) { i, e in
+                    if i > 0 { Rectangle().fill(LAColor.line2).frame(height: 1) }
+                    resultRow(e)
+                }
+            }
+        }
+    }
+
+    private func resultRow(_ e: HubEntry) -> some View {
+        Button {
+            focused = false
+            if let go = e.go { run(go, key: e.key) }
+        } label: {
             HStack(spacing: 12) {
-                Image(systemName: "arrow.left.arrow.right").font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.acc)
-                    .frame(width: 40, height: 40).background(Circle().fill(LAColor.accContainer))
+                AppIcon(icon: e.icon, tone: e.tone, box: 44)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(e.title).font(LAType.body).foregroundColor(LAColor.ink)
+                    Text(e.go == nil ? "Sắp có trên iPhone" : e.place).font(LAType.label).foregroundColor(LAColor.ink3)
+                }
+                Spacer(minLength: 4)
+                if e.go != nil { Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(LAColor.ink3) }
+            }
+            .padding(.vertical, 6).frame(minHeight: 60)
+            .opacity(e.go == nil ? 0.55 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(e.go == nil)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func openAllPurposes(_ proxy: ScrollViewProxy) {
+        all = true
+        query = ""
+        focused = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { jump(proxy, 1, animated: true) }
+    }
+
+    // MARK: - Thanh nhóm
+
+    private func categoryBar(_ proxy: ScrollViewProxy) -> some View {
+        ScrollViewReader { row in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(UtilitiesView.sections.enumerated()), id: \.offset) { i, s in
+                        let on = i == selected
+                        Button { jump(proxy, i, animated: true) } label: {
+                            HStack(spacing: 8) {
+                                if let t = s.1, !on { RoundedRectangle(cornerRadius: 3).fill(t.fill).frame(width: 10, height: 10) }
+                                Text(s.0).font(LAType.labelStrong).foregroundColor(on ? .white : LAColor.ink)
+                            }
+                            .padding(.horizontal, 14).frame(minHeight: 44)
+                            .background(Capsule().fill(on ? (s.1?.fill ?? LAColor.accFill) : LAColor.paper))
+                            .overlay(Capsule().stroke(on ? Color.clear : LAColor.line, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .id(i)
+                        .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+            }
+            .onChange(of: selected) { s in withAnimation(.easeInOut(duration: 0.2)) { row.scrollTo(max(0, s - 1), anchor: .leading) } }
+        }
+        .frame(height: UtilitiesView.barH)
+        .background(LAColor.bg)
+        .overlay(alignment: .bottom) { Rectangle().fill(LAColor.line).frame(height: 1) }
+    }
+
+    /// Cuộn tới nhóm [i], chừa chỗ cho thanh nhóm dính đầu.
+    private func jump(_ proxy: ScrollViewProxy, _ i: Int, animated: Bool) {
+        focused = false
+        let anchor = UnitPoint(x: 0.5, y: min(0.5, (UtilitiesView.barH + 8) / max(viewportH, 1)))
+        if animated { withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo("sec\(i)", anchor: anchor) } }
+        else { proxy.scrollTo("sec\(i)", anchor: anchor) }
+    }
+
+    // MARK: - Nội dung
+
+    private func content(_ proxy: ScrollViewProxy) -> some View {
+        let c = cells
+        let byCode = Dictionary(uniqueKeysWithValues: c.purposes.map { ($0.key, $0) })
+        let favs = favorites(c)
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+                todayGrid
+                if !favs.isEmpty { favoritesRow(favs) }
+            }
+            .sectionAnchor(0)
+
+            CategoryCard(tone: .ngay) {
+                if all {
+                    ForEach(Array(PurposeCatalog.shared.GROUPS.enumerated()), id: \.offset) { _, g in
+                        SubLabel(g.title)
+                        IconGrid(cells: g.items.compactMap { byCode[$0.purpose.code] })
+                    }
+                } else {
+                    SubLabel("Việc nhiều người xem")
+                    IconGrid(cells: PurposeCatalog.shared.POPULAR.compactMap { byCode[$0.code] })
+                }
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { all.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(all ? "Thu gọn" : "Xem tất cả \(PurposeCatalog.shared.ALL.count) việc").font(LAType.bodyStrong)
+                        Image(systemName: all ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .bold))
+                    }
+                    .foregroundColor(HubTone.ngay.ink)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Capsule().fill(HubTone.ngay.bg))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 16).padding(.top, 4)
+                SubLabel("Tra ngày")
+                IconGrid(cells: c.traNgay)
+            }
+            .padding(.horizontal, 16)
+            .sectionAnchor(1)
+
+            CategoryCard(tone: .thoCung) { IconGrid(cells: c.thoCung) }.padding(.horizontal, 16).sectionAnchor(2)
+            CategoryCard(tone: .dong) { IconGrid(cells: c.dong) }.padding(.horizontal, 16).sectionAnchor(3)
+            CategoryCard(tone: .phongThuy) { IconGrid(cells: c.phongThuy) }.padding(.horizontal, 16).sectionAnchor(4)
+            CategoryCard(tone: .giaDinh) { IconGrid(cells: c.giaDinh) }.padding(.horizontal, 16).sectionAnchor(5)
+            CategoryCard(tone: .chiem) { IconGrid(cells: c.chiem) }.padding(.horizontal, 16).sectionAnchor(6)
+            askThay
+        }
+        .padding(.top, 4)
+    }
+
+    // MARK: - Hôm nay
+
+    private var todayGrid: some View {
+        let le = HubText.shared.nextLe(today: today)
+        let t = today
+        let vk = FeaturedTile(tone: .thoCung, icon: .lac("VanKhan"), title: "Văn khấn", live: le.name, sub: le.line) { run(.route("vk"), key: "vankhan") }
+        let travel = FeaturedTile(tone: .ngay, icon: .lac("XuatHanh"), title: "Xuất hành hôm nay", live: HubText.shared.hyThan(jd: t),
+                                  sub: HubText.shared.taiThan(jd: t)) { run(.route("day:\(t)"), key: "xuathanh") }
+        let check = FeaturedTile(tone: .ngay, icon: .lac("SoiNgay"), title: "Xem một ngày", live: dayTitle.map { "Hôm nay: \($0.lowercased())" } ?? "Tốt xấu của một ngày",
+                                 sub: "Chọn ngày, xem việc nên làm") { run(.checkDay, key: "checkday") }
+        let convert = FeaturedTile(tone: .ngay, icon: .lac("AmDuong"), title: "Đổi ngày âm dương", live: HubText.shared.lunarToday(jd: t),
+                                   sub: "Ngày giỗ các năm tới") { run(.route("convert"), key: "convert") }
+        let tiles: [FeaturedTile] = le.days <= 1 ? [vk, travel, check, convert] : [travel, check, convert, vk]
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Hôm nay").font(LAType.emphasis).foregroundColor(LAColor.ink).padding(.horizontal, 20)
+                .accessibilityAddTraits(.isHeader)
+            if dts >= .xLarge {
+                VStack(spacing: 10) { ForEach(0..<tiles.count, id: \.self) { tiles[$0] } }.padding(.horizontal, 16)
+            } else {
+                VStack(spacing: 10) {
+                    ForEach([0, 2], id: \.self) { i in
+                        HStack(alignment: .top, spacing: 10) { tiles[i]; tiles[i + 1] }.fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private func favoritesRow(_ list: [HubCell]) -> some View {
+        let n = dts >= .xxLarge ? 3 : 4
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Bạn hay dùng").font(LAType.emphasis).foregroundColor(LAColor.ink).padding(.horizontal, 16)
+                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(list.prefix(n)) { cell in
+                    Button(action: cell.action) {
+                        VStack(spacing: 6) {
+                            AppIcon(icon: cell.icon, tone: cell.tone, box: 52)
+                            Text(cell.label).font(LAType.label).foregroundColor(LAColor.ink).multilineTextAlignment(.center).lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 8).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                }
+                ForEach(0..<max(0, n - list.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+            }
+            .padding(.horizontal, 4)
+        }
+        .padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(LAColor.paper))
+        .hubShadow(scheme)
+        .padding(.horizontal, 16)
+    }
+
+    private var askThay: some View {
+        box(spacing: 0) {
+            HStack(spacing: 12) {
+                AppIcon(icon: .lac("HoiThay"), tone: .ngay, box: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Đổi ngày âm dương").font(LAType.title).foregroundColor(LAColor.ink)
-                    Text("Hôm nay \(l.day)/\(l.month)\(l.isLeap ? " nhuận" : "") âm lịch · ngày giỗ các năm tới").font(LAType.label).foregroundColor(LAColor.ink3)
+                    Text("Hỏi Thầy Lão Đại").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                    Text("Sắp có trên iPhone: hỏi Thầy chuyện ngày giờ, tuổi tác, phong tục.").font(LAType.label).foregroundColor(LAColor.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.acc)
             }
+            .frame(minHeight: 56)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    // MARK: - Mục và hành động
+
+    enum Go { case route(String), tab(Int), checkDay }
+
+    private func run(_ go: Go, key: String) {
+        let d = UserDefaults.standard
+        d.set(d.integer(forKey: "tools.use." + key) + 1, forKey: "tools.use." + key)
+        useVersion += 1
+        switch go {
+        case .route(let r): path.append(r)
+        case .tab(let t): NotificationCenter.default.post(name: .openTab, object: t)
+        case .checkDay: checking = true
+        }
+    }
+
+    private struct Cells {
+        var purposes: [HubCell] = []
+        var traNgay: [HubCell] = []
+        var thoCung: [HubCell] = []
+        var dong: [HubCell] = []
+        var phongThuy: [HubCell] = []
+        var giaDinh: [HubCell] = []
+        var chiem: [HubCell] = []
+        var all: [HubCell] { purposes + traNgay + thoCung + dong + phongThuy + giaDinh + chiem }
+    }
+
+    private var cells: Cells {
+        func cell(_ key: String, _ tone: HubTone, _ icon: HubIcon, _ label: String, desc: String? = nil, _ go: Go) -> HubCell {
+            HubCell(key: key, tone: tone, icon: icon, label: label, desc: desc) { run(go, key: key) }
+        }
+        func soon(_ key: String, _ tone: HubTone, _ icon: HubIcon, _ label: String) -> HubCell {
+            HubCell(key: key, tone: tone, icon: icon, label: label, soon: true)
+        }
+        var c = Cells()
+        c.purposes = PurposeCatalog.shared.ALL.map { it in
+            cell(it.purpose.code, .ngay, HubIcon.purpose(it.purpose.code), HubText.shared.cellLabel(label: it.label), .route(it.purpose.code))
+        }
+        c.traNgay = [
+            cell("checkday", .ngay, .lac("SoiNgay"), "Xem một ngày", .checkDay),
+            cell("convert", .ngay, .lac("AmDuong"), "Đổi ngày\nâm dương", .route("convert")),
+        ]
+        c.thoCung = [
+            cell("vankhan", .thoCung, .lac("VanKhan"), "Văn khấn", desc: "Bài khấn rằm, mùng một, giỗ, Tết, nhập trạch…", .route("vk")),
+            cell("gio", .thoCung, .lac("Gio"), "Ngày giỗ", .tab(1)),
+            cell("CUNG_SAO_GIAI_HAN", .thoCung, HubIcon.purpose("CUNG_SAO_GIAI_HAN"), "Cúng sao\ngiải hạn", .route("CUNG_SAO_GIAI_HAN")),
+            soon("xongdat", .thoCung, .lac("XongDat"), "Tuổi xông đất"),
+            soon("sotet", .thoCung, .lac("CungLe"), "Sổ Tết"),
+        ]
+        let tyYear = HubSearch.tuViYear(today)
+        c.dong = [
+            soon("tuvi", .dong, .lac("BanTin"), "Tử vi\nhôm nay"),
+            soon("laso", .dong, .lac("LaSo"), "Lá số\ntử vi"),
+            soon("gieoque", .dong, .lac("GieoQue"), "Gieo quẻ"),
+            soon("tuvinam", .dong, .lac("TuViNam"), "Tử vi\nnăm \(tyYear)"),
+        ]
+        c.phongThuy = [
+            soon("h-nha", .phongThuy, .lac("HuongNha"), "Hướng nhà"),
+            soon("h-bep", .phongThuy, .lac("Bep"), "Hướng bếp"),
+            soon("h-giuong", .phongThuy, .lac("Giuong"), "Hướng giường"),
+            soon("h-blv", .phongThuy, .lac("BanViec"), "Hướng bàn\nlàm việc"),
+            soon("h-bantho", .phongThuy, .lac("BanTho"), "Hướng\nbàn thờ"),
+            soon("laban", .phongThuy, .lac("LaBan"), "La bàn"),
+            soon("loban", .phongThuy, .lac("Thuoc"), "Thước Lỗ Ban"),
+        ]
+        c.giaDinh = [
+            soon("xemtuoi", .giaDinh, .lac("TuoiHop"), "Xem tuổi hợp"),
+            soon("datten", .giaDinh, .lac("DatTen"), "Đặt tên\ncho con"),
+        ]
+        c.chiem = [
+            soon("bandosao", .chiem, .duo(.banDoSao), "Bản đồ\nsao"),
+            soon("cunghd", .chiem, .lac("HoangDao"), "12 cung\nhoàng đạo"),
+            soon("thanso", .chiem, .lac("ThanSo"), "Thần số học"),
+            soon("tarot", .chiem, .duo(.tarot), "Tarot"),
+        ]
+        return c
+    }
+
+    /// Bạn hay dùng: tối đa 4 công cụ mở nhiều nhất (chỉ đếm trên máy), trừ công cụ đã có ô ở "Hôm nay".
+    private func favorites(_ c: Cells) -> [HubCell] {
+        _ = useVersion
+        let featured: Set<String> = ["vankhan", "xuathanh", "checkday", "convert"]
+        let d = UserDefaults.standard
+        var seen = Set<String>()
+        return c.all.filter { !$0.soon && !featured.contains($0.key) }
+            .map { ($0, d.integer(forKey: "tools.use." + $0.key)) }
+            .filter { $0.1 > 0 }
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
+            .filter { seen.insert($0.key).inserted }
+            .prefix(4).map { $0 }
+    }
+
+    /// Mục tìm kiếm: công cụ đang có (bấm được) và công cụ sắp có (chỉ hiện, không bấm).
+    private var entries: [HubEntry] {
+        var list: [HubEntry] = []
+        for g in PurposeCatalog.shared.GROUPS {
+            for it in g.items {
+                let p = it.purpose
+                list.append(HubEntry(key: p.code, title: it.label, place: "Xem ngày tốt · \(g.title)", icon: HubIcon.purpose(p.code), tone: .ngay,
+                                     keywords: (HubSearch.oldNames[p.code] ?? []) + [p.displayName, p.shortName, "xem ngày tốt", "ngày tốt"], go: .route(p.code)))
+            }
+        }
+        list += HubSearch.tools.map { t in
+            HubEntry(key: t.key, title: t.title, place: t.place, icon: t.icon, tone: t.tone, keywords: t.keywords, go: t.route.map { r in
+                r == "check" ? .checkDay : r == "today" ? .route("day:\(today)") : r.hasPrefix("tab:") ? .tab(Int(r.dropFirst(4)) ?? 0) : .route(r)
+            })
+        }
+        return list
+    }
+
+    // MARK: - Khung nhỏ
+
+    private func box<C: View>(spacing: CGFloat, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: spacing) { content() }
             .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LAColor.paper))
+            .hubShadow(scheme)
+            .padding(.horizontal, 16)
+    }
+
+    private func chip(_ text: String, strong: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text).font(strong ? LAType.secondaryStrong : LAType.secondary).foregroundColor(LAColor.acc)
+                .padding(.horizontal, 14).frame(minHeight: 44)
+                .background(Capsule().fill(strong ? LAColor.accContainer : LAColor.paper))
+                .overlay(Capsule().stroke(LAColor.accLine, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
     }
+}
 
-    /// Thờ cúng: Văn khấn (đủ bài, tìm, lễ sắp tới). Tông nâu đồng của thờ cúng.
-    private var worshipCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "flame").font(.system(size: 20, weight: .semibold)).foregroundColor(LAColor.lunar)
-                    .frame(width: 40, height: 40).background(Circle().fill(LAColor.gold.opacity(0.18)))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Thờ cúng").font(LAType.title).foregroundColor(LAColor.ink)
-                    Text("Bài khấn, lễ vật, cách cúng theo dịp").font(LAType.label).foregroundColor(LAColor.ink3)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            NavigationLink(value: "vk") {
-                HStack(spacing: 12) {
-                    Image(systemName: "book.closed").font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.lunar)
-                        .frame(width: 34, height: 34).background(Circle().fill(LAColor.lunar.opacity(0.13)))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Văn khấn").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
-                        Text("\(VanKhanCatalog.shared.all.count) bài: giỗ, Rằm, Mùng 1, Tết, nhập trạch…").font(LAType.label).foregroundColor(LAColor.ink3)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.lunar)
-                }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LAColor.paper2))
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LAColor.paper))
-    }
+// MARK: - Vị trí các nhóm
 
-    private var pickCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "calendar.badge.checkmark").font(.system(size: 20, weight: .semibold)).foregroundColor(LAColor.acc)
-                    .frame(width: 40, height: 40).background(Circle().fill(LAColor.accContainer))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Xem ngày tốt").font(LAType.title).foregroundColor(LAColor.ink)
-                    Text("Chọn việc, app tìm ngày giờ hợp tuổi").font(LAType.label).foregroundColor(LAColor.ink3)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            if all {
-                ForEach(Array(PurposeCatalog.shared.GROUPS.enumerated()), id: \.offset) { _, g in
-                    Text(g.title).font(LAType.labelStrong).foregroundColor(LAColor.ink2).padding(.top, 6)
-                    grid(g.items)
-                }
-            } else {
-                Text("Việc nhiều người xem").font(LAType.labelStrong).foregroundColor(LAColor.ink2).padding(.top, 6)
-                grid(PurposeCatalog.shared.POPULAR.map { PurposeCatalog.shared.item(p: $0) })
-            }
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { all.toggle() }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(all ? "Thu gọn" : "Xem tất cả \(PurposeCatalog.shared.ALL.count) việc").font(LAType.bodyStrong)
-                    Image(systemName: all ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .bold))
-                }
-                .foregroundColor(LAColor.acc)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(Capsule().fill(LAColor.accContainer))
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 4)
-        }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LAColor.paper))
-    }
+private struct SectionTop: PreferenceKey {
+    static var defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) { value.merge(nextValue()) { $1 } }
+}
 
-    private func grid(_ items: [PurposeItem]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            ForEach(items, id: \.purpose.code) { it in
-                NavigationLink(value: it.purpose.code) { PurposeTile(item: it) }.buttonStyle(.plain)
-            }
-        }
+private extension View {
+    /// Mốc cuộn tới của một nhóm (thanh nhóm) và báo vị trí đầu nhóm để tô chip đang xem.
+    func sectionAnchor(_ i: Int) -> some View {
+        background(GeometryReader { g in
+            Color.clear.preference(key: SectionTop.self, value: [i: g.frame(in: .named("hub")).minY])
+        })
+        .overlay(alignment: .top) { Color.clear.frame(height: 1).id("sec\(i)") }
     }
 }
 
-/// Ô một việc: biểu tượng, tên, dòng gợi ý. Việc thờ cúng, việc tang theo tông nâu đồng; việc khác xanh.
-struct PurposeTile: View {
-    let item: PurposeItem
+// MARK: - Tìm kiếm
+
+struct HubEntry {
+    let key: String
+    let title: String
+    let place: String
+    let icon: HubIcon
+    let tone: HubTone
+    let keywords: [String]
+    let go: UtilitiesView.Go?
+}
+
+/// Tìm tiện ích không phân biệt dấu (ToolCatalog Android): mỗi từ gõ phải khớp đầu một từ trong tên hoặc từ khóa;
+/// gõ có dấu thì so cả dấu. Mục chạy được xếp trước mục sắp có, mục có tên bắt đầu bằng từ gõ lên trước.
+enum HubSearch {
+    static let suggestions = ["dạm ngõ", "cúng sao", "văn khấn", "hướng nhà", "đổi ngày"]
+    private static let filler: Set<String> = ["xem", "chon", "ngay", "tot", "dep", "cung", "van", "khan", "bai", "le", "tim"]
+
+    /// Năm của "Tử vi năm": năm âm sắp tới khi đang tháng Chạp, năm hiện tại khi đã sang Giêng.
+    static func tuViYear(_ today: Int32) -> Int {
+        let l = EventText.shared.lunarOf(jd: today)
+        return Int(l.month == 12 ? l.year + 1 : l.year)
+    }
+
+    static func fold(_ s: String) -> String {
+        s.lowercased().replacingOccurrences(of: "đ", with: "d")
+            .folding(options: [.diacriticInsensitive], locale: Locale(identifier: "vi_VN"))
+    }
+
+    private static func words(_ s: String) -> [String] {
+        s.split { !($0.isLetter || $0.isNumber) }.map(String.init)
+    }
+
+    static func find(_ query: String, entries: [HubEntry]) -> [HubEntry] {
+        let seps = CharacterSet(charactersIn: " ,.;:/–-\t")
+        let raw = query.lowercased().components(separatedBy: seps).filter { !$0.isEmpty }.map { (fold($0), $0) }
+        let core = raw.filter { !filler.contains($0.0) }
+        let ws = core.isEmpty ? raw : core
+        guard let lead = ws.first?.0 else { return [] }
+        let hits = entries.filter { e in
+            let texts = [e.title] + e.keywords
+            let plain = texts.flatMap { words(fold($0)) }
+            let marked = texts.flatMap { words($0.lowercased()) }
+            return ws.allSatisfy { f, orig in f != orig ? marked.contains { $0.hasPrefix(orig) } : plain.contains { $0.hasPrefix(f) } }
+        }
+        return hits.enumerated().sorted { a, b in
+            let ka = (a.element.go == nil ? 1 : 0, fold(a.element.title).hasPrefix(lead) ? 0 : 1, a.offset)
+            let kb = (b.element.go == nil ? 1 : 0, fold(b.element.title).hasPrefix(lead) ? 0 : 1, b.offset)
+            return ka < kb
+        }.map(\.element)
+    }
+
+    /// Tên mục cũ của app 2.x (gõ tên quen vẫn ra).
+    static let oldNames: [String: [String]] = [
+        "CUOI_HOI": ["kết hôn", "đám cưới", "ngày cưới", "lấy vợ", "lấy chồng", "cưới vợ", "gả con"],
+        "DINH_HON": ["dạm ngõ", "ăn hỏi", "đính hôn", "lễ hỏi", "dạm hỏi"],
+        "MUA_NHA_DAT": ["mua nhà", "mua đất", "nhà đất"],
+        "DONG_THO": ["khởi công", "xây nhà", "làm nhà", "sửa nhà", "đổ móng"],
+        "NHAP_TRACH": ["về nhà mới", "chuyển nhà"],
+        "YEM_TRAN": ["trấn trạch", "yểm"],
+        "KHAI_TRUONG": ["mở hàng", "mở cửa hàng", "khai trương"],
+        "KY_HOP_DONG": ["hợp đồng", "giao dịch"],
+        "NHAN_CONG": ["nhận công việc mới", "đi làm", "việc mới"],
+        "THI_CU": ["phỏng vấn", "thi cử", "đi thi"],
+        "DANG_KY_GIAY_TO": ["làm giấy tờ", "cccd", "hộ chiếu", "căn cước"],
+        "XUAT_HANH": ["đi xa", "du lịch", "công tác"],
+        "MUA_XE": ["lăn bánh", "nhận xe", "ô tô", "xe máy"],
+        "CUNG_SAO_GIAI_HAN": ["cúng sao", "giải hạn", "dâng sao"],
+        "CUU_MANG": ["cầu an", "làm phúc", "phóng sinh"],
+        "SANG_CAT": ["cải táng", "bốc mộ", "động mộ", "dời mộ", "cải mộ", "sang tiểu"],
+        "DOI_BAN_THO": ["chuyển bàn thờ", "chuyển bát hương", "bốc bát hương"],
+        "LAP_BAN_THO": ["khai quang", "bàn thờ mới"],
+        "DAT_BEP": ["sửa bếp", "đặt bếp", "dời bếp", "chuyển bếp", "bếp mới", "an táo", "ngày sửa bếp"],
+        "KE_GIUONG": ["kê giường", "giường mới", "đổi giường", "chuyển giường", "an sàng", "ngày kê giường"],
+    ]
+
+    struct Tool {
+        let key: String
+        let title: String
+        let place: String
+        let icon: HubIcon
+        let tone: HubTone
+        let keywords: [String]
+        /// Đích mở: route, "check" (Xem một ngày), "tab:<số>"; nil = sắp có.
+        let route: String?
+    }
+
+    static let tools: [Tool] = [
+        Tool(key: "checkday", title: "Ngày tốt xấu", place: "Xem ngày · xem một ngày cụ thể có tốt không", icon: .lac("SoiNgay"), tone: .ngay,
+             keywords: ["ngày tốt xấu", "xem ngày", "tốt xấu", "chi tiết ngày"], route: "check"),
+        Tool(key: "convert", title: "Đổi ngày âm dương", place: "Xem ngày", icon: .lac("AmDuong"), tone: .ngay,
+             keywords: ["đổi ngày", "âm sang dương", "dương sang âm", "chuyển ngày", "lịch âm"], route: "convert"),
+        Tool(key: "xuathanh", title: "Xuất hành hôm nay", place: "Tiện ích · giờ tốt, Hỷ Thần, Tài Thần", icon: .lac("XuatHanh"), tone: .ngay,
+             keywords: ["hướng xuất hành", "giờ xuất hành", "hỷ thần", "tài thần", "lý thuần phong", "xuất hành"], route: "today"),
+        Tool(key: "vankhan", title: "Văn khấn", place: "Thờ cúng · \(VanKhanCatalog.shared.all.count) bài", icon: .lac("VanKhan"), tone: .thoCung,
+             keywords: ["bài khấn", "khấn", "cúng", "giỗ", "rằm", "mùng 1", "ông táo", "giao thừa", "nhập trạch", "thần tài"], route: "vk"),
+        Tool(key: "gio", title: "Ngày giỗ, sự kiện → mở mục Sự kiện", place: "Đã chuyển sang mục Sự kiện", icon: .lac("Gio"), tone: .thoCung,
+             keywords: ["nhắc ngày giỗ", "ngày giỗ", "sự kiện", "sinh nhật", "nhắc nhở"], route: "tab:1"),
+        Tool(key: "lich", title: "Lịch tháng → mở mục Lịch", place: "Đã chuyển sang mục Lịch", icon: .lac("XemNgay"), tone: .ngay,
+             keywords: ["lịch tháng", "lịch năm", "lịch vạn niên"], route: "tab:0"),
+        Tool(key: "h-nha", title: "Hướng nhà, cửa chính", place: "Xem hướng hợp tuổi", icon: .lac("HuongNha"), tone: .phongThuy,
+             keywords: ["xem hướng nhà", "hướng nhà", "hướng cửa", "hướng hợp tuổi", "hướng tốt", "cung phi", "bát trạch", "phong thủy", "hướng"], route: nil),
+        Tool(key: "h-giuong", title: "Hướng giường ngủ", place: "Xem hướng hợp tuổi", icon: .lac("Giuong"), tone: .phongThuy,
+             keywords: ["hướng phòng ngủ", "kê giường", "đầu giường", "hướng giường", "phòng ngủ", "hướng"], route: nil),
+        Tool(key: "h-bantho", title: "Hướng bàn thờ", place: "Xem hướng hợp tuổi", icon: .lac("BanTho"), tone: .phongThuy,
+             keywords: ["đặt bàn thờ", "bàn thờ", "hướng"], route: nil),
+        Tool(key: "h-bep", title: "Hướng bếp", place: "Xem hướng hợp tuổi", icon: .lac("Bep"), tone: .phongThuy,
+             keywords: ["đặt bếp", "bếp nấu", "hướng bếp", "tọa hung hướng cát", "hướng"], route: nil),
+        Tool(key: "h-blv", title: "Hướng bàn làm việc", place: "Xem hướng hợp tuổi", icon: .lac("BanViec"), tone: .phongThuy,
+             keywords: ["bàn làm việc", "bàn học", "hướng ngồi", "hướng"], route: nil),
+        Tool(key: "laban", title: "La bàn phong thủy", place: "Phong thủy", icon: .lac("LaBan"), tone: .phongThuy,
+             keywords: ["la bàn", "đo hướng", "hướng nhà", "phong thủy"], route: nil),
+        Tool(key: "loban", title: "Thước Lỗ Ban", place: "Phong thủy · cửa, bếp, bàn thờ", icon: .lac("Thuoc"), tone: .phongThuy,
+             keywords: ["lỗ ban", "thước", "kích thước", "cửa đẹp", "thông thủy", "phủ bì"], route: nil),
+        Tool(key: "xemtuoi", title: "Xem tuổi hợp", place: "Gia đình · cặp đôi, làm ăn", icon: .lac("TuoiHop"), tone: .giaDinh,
+             keywords: ["xem tuổi", "tuổi hợp nhau", "hợp tuổi", "tuổi vợ chồng", "người yêu", "cặp đôi", "làm ăn", "hợp tác"], route: nil),
+        Tool(key: "datten", title: "Đặt tên cho con", place: "Gia đình · gợi ý tên hợp mệnh", icon: .lac("DatTen"), tone: .giaDinh,
+             keywords: ["đặt tên", "tên con", "tên cho bé", "kỵ húy", "phạm húy", "tên hay", "xem tên"], route: nil),
+        Tool(key: "xongdat", title: "Chọn tuổi xông đất", place: "Thờ cúng · Tết, mùng 1", icon: .lac("XongDat"), tone: .thoCung,
+             keywords: ["xông đất", "xông nhà", "đạp đất", "mở hàng tết", "tuổi xông đất", "tết"], route: nil),
+        Tool(key: "sotet", title: "Sổ Tết", place: "Thờ cúng · việc Tết theo phong tục", icon: .lac("CungLe"), tone: .thoCung,
+             keywords: ["sổ tết", "việc tết", "tết", "dọn nhà", "tảo mộ"], route: nil),
+        Tool(key: "gieoque", title: "Gieo quẻ", place: "Tử vi · rút quẻ, gieo đồng xu Kinh Dịch", icon: .lac("GieoQue"), tone: .dong,
+             keywords: ["gieo quẻ", "quẻ", "xin quẻ", "rút quẻ", "xin xăm", "kinh dịch", "đồng xu"], route: nil),
+        Tool(key: "laso", title: "Lá số tử vi", place: "Tử vi · lập lá số, 12 cung, đại vận", icon: .lac("LaSo"), tone: .dong,
+             keywords: ["lá số", "tử vi trọn đời", "an sao", "đại vận", "cung mệnh"], route: nil),
+        Tool(key: "tuvinam", title: "Tử vi năm", place: "Tử vi · sao chiếu mệnh, hạn năm, Tam tai, Thái Tuế", icon: .lac("TuViNam"), tone: .dong,
+             keywords: ["tử vi năm", "sao chiếu mệnh", "sao hạn", "hạn năm", "vận hạn", "tam tai", "thái tuế", "kim lâu", "hoang ốc", "tuổi làm nhà"], route: nil),
+        Tool(key: "tuvi", title: "Tử vi hôm nay", place: "Tử vi · luận ngày theo tuổi", icon: .lac("BanTin"), tone: .dong,
+             keywords: ["tử vi hôm nay", "tử vi hằng ngày", "tử vi ngày", "tử vi theo tuổi", "con giáp", "màu hợp", "quý nhân"], route: nil),
+        Tool(key: "bandosao", title: "Bản đồ sao", place: "Chiêm tinh · bầu trời lúc bạn chào đời", icon: .duo(.banDoSao), tone: .chiem,
+             keywords: ["bản đồ sao", "natal chart", "birth chart", "cung mọc", "chiêm tinh", "12 nhà"], route: nil),
+        Tool(key: "cunghd", title: "12 cung hoàng đạo", place: "Chiêm tinh · cung của bạn, hôm nay", icon: .lac("HoangDao"), tone: .chiem,
+             keywords: ["cung hoàng đạo", "12 cung", "horoscope", "zodiac", "bạch dương", "kim ngưu", "song tử", "cự giải", "sư tử", "xử nữ",
+                        "thiên bình", "thiên yết", "bọ cạp", "nhân mã", "ma kết", "bảo bình", "song ngư"], route: nil),
+        Tool(key: "thanso", title: "Thần số học", place: "Chiêm tinh · số chủ đạo, năm cá nhân", icon: .lac("ThanSo"), tone: .chiem,
+             keywords: ["thần số học", "số chủ đạo", "nhân số học", "năm cá nhân", "pitago", "pythagoras"], route: nil),
+        Tool(key: "tarot", title: "Tarot", place: "Chiêm tinh · lá hôm nay, trải bài chiêm nghiệm", icon: .duo(.tarot), tone: .chiem,
+             keywords: ["tarot", "bói bài", "lá bài hôm nay", "trải bài", "rút bài"], route: nil),
+        Tool(key: "thay", title: "Hỏi Thầy Lão Đại", place: "Hỏi chuyện ngày giờ, tuổi tác, phong tục", icon: .lac("HoiThay"), tone: .ngay,
+             keywords: ["thầy lão đại", "hỏi thầy", "thầy", "lão đại", "hỏi đáp", "tư vấn", "hỏi"], route: nil),
+    ]
+}
+
+// MARK: - Xem một ngày
+
+/// Chọn một ngày bất kỳ rồi mở Chi tiết ngày (CheckDaySheet Android, bản gọn: chọn ngày dương, thấy ngay ngày âm).
+struct CheckDaySheet: View {
+    let today: Int32
+    let onPick: (Int32) -> Void
+    @State private var date = Date()
+    @Environment(\.dismiss) private var dismiss
+
+    private var jd: Int32 {
+        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        return LunarCalendar.shared.jdFromDate(day: Int32(c.day!), month: Int32(c.month!), year: Int32(c.year!))
+    }
+
     var body: some View {
-        let worship = PurposeLook.worship(item.purpose)
-        let ink = worship ? LAColor.lunar : LAColor.acc
-        VStack(alignment: .leading, spacing: 6) {
-            Image(systemName: PurposeLook.icon(item.purpose)).font(.system(size: 18, weight: .semibold)).foregroundColor(ink)
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(worship ? LAColor.lunar.opacity(0.13) : LAColor.accContainer))
-            Text(item.label).font(LAType.secondaryStrong).foregroundColor(LAColor.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            Text(item.hint).font(LAType.label).foregroundColor(LAColor.ink3).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    DatePicker("Ngày", selection: $date, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .tint(LAColor.acc)
+                        .environment(\.locale, Locale(identifier: "vi_VN"))
+                    Text("Âm lịch: \(HubText.shared.lunarLine(jd: jd))")
+                        .font(LAType.secondary).foregroundColor(LAColor.lunar)
+                    Button { onPick(jd) } label: {
+                        Text("Xem ngày này").font(LAType.bodyStrong).foregroundColor(.white)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Capsule().fill(LAColor.accFill))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(16)
+            }
+            .background(LAColor.bg.ignoresSafeArea())
+            .navigationTitle("Xem một ngày")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Đóng") { dismiss() } } }
         }
-        .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(LAColor.paper2))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Xem ngày tốt cho việc này")
-    }
-}
-
-enum PurposeLook {
-    static func worship(_ p: Purpose) -> Bool {
-        ["SANG_CAT", "DOI_BAN_THO", "LAP_BAN_THO", "CUNG_SAO_GIAI_HAN", "CUU_MANG", "YEM_TRAN"].contains(p.code)
-    }
-
-    static func icon(_ p: Purpose) -> String {
-        switch p.code {
-        case "CUOI_HOI": return "heart"
-        case "DINH_HON": return "gift"
-        case "MUA_NHA_DAT": return "house"
-        case "DONG_THO": return "hammer"
-        case "NHAP_TRACH": return "door.left.hand.open"
-        case "DAT_BEP": return "flame"
-        case "KE_GIUONG": return "bed.double"
-        case "MUA_XE": return "car"
-        case "KHAI_TRUONG": return "storefront"
-        case "KY_HOP_DONG": return "signature"
-        case "NHAN_CONG": return "briefcase"
-        case "THI_CU": return "graduationcap"
-        case "DANG_KY_GIAY_TO": return "doc.text"
-        case "XUAT_HANH": return "airplane"
-        case "YEM_TRAN": return "shield"
-        case "CUNG_SAO_GIAI_HAN": return "sparkles"
-        case "CUU_MANG": return "leaf"
-        case "SANG_CAT": return "mountain.2"
-        case "DOI_BAN_THO": return "arrow.left.arrow.right"
-        case "LAP_BAN_THO": return "building.columns"
-        default: return "calendar"
+        .onAppear {
+            let s = LunarCalendar.shared.jdToDate(jd: today)
+            if let d = Calendar(identifier: .gregorian).date(from: DateComponents(year: Int(s.year), month: Int(s.month), day: Int(s.day), hour: 12)) {
+                date = d
+            }
         }
     }
 }
