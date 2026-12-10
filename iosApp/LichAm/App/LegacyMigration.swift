@@ -23,7 +23,7 @@ enum LegacyMigration {
             for (i, b) in data.enumerated() { bytes.set(index: Int32(i), value: Int8(bitPattern: b)) }
             let r = LegacyIos.shared.events(hive: bytes, categoriesJson: d.string(forKey: "flutter.event_categories_v2")) { ms in
                 let c = Calendar.current.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(ms.int64Value) / 1000))
-                return KotlinInt(value: Int32((c.year ?? 2000) * 10000 + (c.month ?? 1) * 100 + (c.day ?? 1)))
+                return KotlinInt(int: Int32((c.year ?? 2000) * 10000 + (c.month ?? 1) * 100 + (c.day ?? 1)))
             }
             let added = EventStore.shared.addMissing(r.events)
             report.append("\(added) sự kiện (trùng \(r.duplicates), đổi kiểu lặp \(r.lossy), bỏ qua \(r.skipped))")

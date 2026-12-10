@@ -542,6 +542,8 @@ struct NatalView: View {
             PlusInvite(title: "Xem đầy đủ bản đồ sao", text: "Bản đầy đủ đọc thêm các mặt khác của bản đồ, cùng phần cho người muốn xem kỹ.",
                        items: NatalUi.shared.offerItems(r: r, eastWest: ready.ew != nil, year: ready.year)) { soon = true }.id("invite")
         }
+        let sc = NatalShareText.shared.card(rec: rec.kt, r: r)
+        ShareImageButton(label: "Chia sẻ ảnh bản đồ", title: "Bản đồ sao", text: sc.share) { NatalShareCard(c: sc) }.id("share")
         NTonal(text: "Thuật ngữ trong bản đồ sao") { glossary = true }
         Text("Hoàng đạo nhiệt đới, nhà Placidus. Mọi phần tính trên máy, không cần mạng. Nội dung để tham khảo, chiêm nghiệm.")
             .font(LAType.label).foregroundColor(LAColor.ink3).multilineTextAlignment(.center).frame(maxWidth: .infinity)
@@ -1535,6 +1537,8 @@ private struct NatalPairSection: View {
                        text: "Bản đầy đủ đọc các góc chiếu chặt nhất giữa hai bản đồ theo từng chiều: sao Kim với sao Hỏa, Mặt Trời với Mặt Trăng, sao Thổ, sao Mộc; Bắc Giao Điểm của mỗi người đặt vào bản đồ người kia, cùng cách ở cùng nhau cho êm.",
                        items: ready.includes, action: onLocked)
         }
+        let sc = NatalShareText.shared.pairCard(p: r)
+        ShareImageButton(label: "Chia sẻ ảnh Hợp đôi", title: "Hợp đôi bản đồ sao", text: sc.share) { NatalPairShareCard(c: sc) }.id("pairshare")
         Text("Hoàng đạo nhiệt đới. Mọi phần tính trên máy, không cần mạng. Nội dung để tham khảo, chiêm nghiệm.")
             .font(LAType.label).foregroundColor(LAColor.ink3).multilineTextAlignment(.center).frame(maxWidth: .infinity)
     }

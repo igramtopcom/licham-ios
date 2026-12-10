@@ -89,6 +89,66 @@ object PickPages {
     fun plan(purpose: Purpose, persons: List<Person>, today: Int, female: Boolean?): PickPlan =
         Picks.plan(purpose, persons, today, female = female)
 
+    /** Như [plan], kèm cách tính tuổi nhà đã chọn (Đông Chí hay Tết, xét Kim Lâu): đặt luôn cho mọi phép tính sau. */
+    fun planDc(purpose: Purpose, persons: List<Person>, today: Int, female: Boolean?, dongChi: Boolean): PickPlan {
+        AgeReckon.dongChi = dongChi
+        return Picks.plan(purpose, persons, today, female = female, dongChiAge = dongChi)
+    }
+
+    /** Một năm trên thẻ "Chọn năm cưới". [verdict]: 0 Nên, 1 Được nếu…, 2 Nên tránh. */
+    class YearView(
+        val lunarYear: Int, val name: String, val title: String, val verdict: Int, val label: String, val span: String,
+        val reasons: List<String>, val advice: String, val twoStep: List<String>, val notes: List<String>, val goodDays: Int,
+    )
+
+    class YearsBlock(val years: List<YearView>, val foot: String, val ask: String, val hint: String, val twoStepTitle: String)
+
+    class HouseBlock(val heading: String, val years: List<YearView>, val stepsTitle: String?, val steps: List<String>, val foot: String, val huong: String)
+
+    /** Có thẻ chọn năm làm nhà, nhập trạch không (đủ tuổi gia chủ). */
+    fun houseYearsOn(purpose: Purpose, persons: List<Person>, today: Int): Boolean =
+        purpose in com.rvn.licham.core.tuvi.HouseYears.PURPOSES && persons.isNotEmpty() &&
+            com.rvn.licham.core.score.YearAgeChecks.lunarAge(persons.first().year, com.rvn.licham.core.calendar.LunarCalendar.jdToLunar(today).year) >=
+            com.rvn.licham.core.tuvi.HouseYears.MIN_AGE
+
+    /**
+     * Thẻ chọn năm làm nhà, nhập trạch (HouseYearsCard Android): ba năm âm tới, Kim Lâu, Hoang Ốc, Tam Tai; năm phạm thì cách mượn tuổi.
+     * Bản đầy đủ thêm tuổi có thể mượn trong từng năm và các bước mượn tuổi riêng theo gia chủ ([YearView.notes] gộp dòng tuổi mượn).
+     */
+    fun houseYears(purpose: Purpose, persons: List<Person>, today: Int, female: Boolean?, avoid7: Boolean, full: Boolean): HouseBlock {
+        val hy = com.rvn.licham.core.tuvi.HouseYears
+        val ys = hy.years(purpose, persons, today, female, avoid7 = avoid7)
+        val g = hy.genderNoteYear(ys)
+        val focus = hy.focus(ys)
+        return HouseBlock(
+            hy.heading(purpose),
+            ys.map { y ->
+                val borrow = if (full && y.verdict != WeddingYears.Verdict.NEN) listOf("Tuổi có thể mượn:") + hy.borrowList(y) else emptyList()
+                YearView(
+                    y.lunarYear, hy.title(y), hy.title(y), y.verdict.ordinal, y.verdict.label, hy.span(y), hy.reasons(y), hy.advice(y, purpose),
+                    borrow, hy.notes(y, y.lunarYear == g), 0,
+                )
+            },
+            focus?.let { y -> if (full) "Các bước mượn tuổi, ${hy.title(y).replaceFirstChar { it.lowercase() }}" else "Cách mượn tuổi" },
+            focus?.let { y -> if (full) hy.borrowSteps(y, purpose, persons, null) else hy.borrowBasics(purpose) }.orEmpty(),
+            hy.FOOT, hy.HUONG_NOTE,
+        )
+    }
+
+    /** Thẻ chọn năm cưới (YearsCard Android): ba năm âm tới, Kim Lâu, năm xung tuổi, Tam Tai, kế hoạch hai bước. */
+    fun weddingYears(persons: List<Person>, today: Int, avoid7: Boolean, dongChi: Boolean, showDay: Boolean): YearsBlock {
+        val ys = WeddingYears.years(persons, today, avoid7 = avoid7, dongChiAge = dongChi)
+        return YearsBlock(
+            ys.map { y ->
+                YearView(
+                    y.lunarYear, y.name, WeddingYears.title(y), y.verdict.ordinal, WeddingYears.label(y), WeddingYears.span(y),
+                    WeddingYears.reasons(y), WeddingYears.advice(y, showDay), WeddingYears.twoStep(y, showDay), WeddingYears.notes(y), y.goodDays,
+                )
+            },
+            WeddingYears.foot(ys), WeddingYears.AGE_ASK, WeddingYears.AGE_HINT, WeddingYears.TWO_STEP_TITLE,
+        )
+    }
+
     /** Có lọc tháng 7 âm mặc định không (việc cưới, nhà cửa…). */
     fun avoid7Default(purpose: Purpose): Boolean = Picks.profile(purpose).month7Filter
 

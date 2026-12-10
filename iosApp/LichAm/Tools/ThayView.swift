@@ -182,8 +182,7 @@ final class ThayChat: ObservableObject {
         let offLabel = "UTC" + (off >= 0 ? "+" : "-")
             + (off % 3600 == 0 ? "\(abs(off) / 3600)" : String(format: "%d:%02d", abs(off) / 3600, abs(off) % 3600 / 60))
         let context = ThayCore.shared.context(today: today, birthYear: by, female: g, name: p.name, vietnam: off == 25200,
-                                              offsetLabel: offLabel, screen: extra.isEmpty ? screen : screen + "
-" + extra)
+                                              offsetLabel: offLabel, screen: extra.isEmpty ? screen : screen + "\n" + extra)
         let cal = Calendar.current
         let now = String(format: "%d:%02d", cal.component(.hour, from: Date()), cal.component(.minute, from: Date()))
         let upto = max(0, msgs.count - 2)

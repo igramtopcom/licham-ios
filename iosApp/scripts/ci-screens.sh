@@ -126,8 +126,17 @@ xshot tools-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_hub 
 xshot tools-all-dark dark large 2026-12-09 10 -qa_tab 2 -qa_tools all -qa_hub sec:1
 xshot pick-wedding light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998
 xshot pick-wedding-list light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_scroll list
+xshot pick-years light large 2026-12-09 10 -qa_tab 2 -qa_pick CUOI_HOI -qa_groom 1996 -qa_bride 1998 -qa_pick_scroll years
+xshot pick-house light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1985 -qa_pick_scroll houseyears
 xshot pick-house-full light large 2026-12-09 10 -qa_tab 2 -qa_pick DONG_THO -qa_birth 1985 -qa_full 1 -qa_span 365
 xshot pick-travel-dark dark large 2026-12-09 10 -qa_tab 2 -qa_pick XUAT_HANH -qa_birth 1990
+xshot pick-bep light large 2026-12-09 10 -qa_tab 2 -qa_pick DAT_BEP -qa_birth 1985
+xshot pick-giuong light large 2026-12-09 10 -qa_tab 2 -qa_pick KE_GIUONG -qa_birth 1990 -qa_gender f -pick.bedPartner 1988
+xshot pick-sangcat light large 2026-12-09 10 -qa_tab 2 -qa_pick SANG_CAT -pick.deceased 1940 -pick.leader 1968
+xshot pick-star light large 2026-12-09 10 -qa_tab 2 -qa_pick CUNG_SAO_GIAI_HAN -qa_birth 1990 -qa_gender f
+xshot pick-star-ask light large 2026-12-09 10 -qa_tab 2 -qa_pick CUNG_SAO_GIAI_HAN -qa_birth 1990
+xshot pick-exam light large 2026-12-09 10 -qa_tab 2 -qa_pick THI_CU -qa_birth 2006 -pick.examDates 2461395,2461397
+xshot pick-tet light large 2027-01-20 9 -qa_tab 2 -qa_pick XUAT_HANH -qa_birth 1990 -qa_pick_scroll special
 xshot pick-travel-week light large 2026-12-09 10 -qa_tab 2 -qa_pick XUAT_HANH -qa_birth 1990 -qa_span 7 -qa_pick_scroll list
 xshot pick-noage-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_pick KHAI_TRUONG
 xshot events-empty light large 2026-12-09 10 -qa_tab 1
@@ -212,6 +221,8 @@ xshot ts-free light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguy�
 xshot ts-full light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus
 xshot ts-pair dark large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_ts_pair "Trần Thị Lan|2|9|1992|thuong"
 xshot ts-pair-full light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_ts_pair "Trần Thị Lan|2|9|1992|thuong" -qa_plus plus
+xshot ts-card light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_share_card "Gửi kết quả"
+xshot ts-pair-card light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_ts_pair "Trần Thị Lan|2|9|1992|thuong" -qa_share_card "Gửi ảnh"
 xshot ts-large light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990"
 xshot ts-core light large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus -qa_ts_at core
 xshot ts-chart dark large 2026-12-09 10 -qa_tab 2 -qa_ts 1 -qa_ts_person "Nguyễn Văn An|15|4|1990" -qa_plus plus -qa_ts_at chart
@@ -265,6 +276,9 @@ xshot ns-full-year light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus p
 xshot ns-balance light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_scroll balance
 xshot ns-table light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_open table -qa_natal_scroll deep
 xshot ns-pair light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_pair lan
+xshot ns-share-card light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_share_card "Chia sẻ ảnh bản đồ"
+xshot ns-pair-card light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_pair lan -qa_share_card "Chia sẻ ảnh Hợp đôi"
+xshot ns-share light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_scroll share
 xshot ns-pair-dark dark large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_natal_pair minh
 xshot ns-pair-full light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_pair lan -qa_natal_scroll pairpull
 xshot ns-pair-deep light large 2026-12-09 10 -qa_tab 2 -qa_natal seed -qa_plus plus -qa_natal_pair lan -qa_natal_scroll pairdeep

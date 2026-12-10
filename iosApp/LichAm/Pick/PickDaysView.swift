@@ -18,6 +18,21 @@ struct PickDaysView: View {
     @State private var expanded: Set<String> = []
     @State private var avoidOpen = false
     @State private var plusOpen = false
+    /// Kiểm tra một ngày tự chọn; ngày thi đã định (Thi cử, tối đa 3, lưu trên máy); giới tính xem sao hạn.
+    @State private var checking = false
+    @State private var pickingExam = false
+    @AppStorage("pick.examDates") private var examDates = ""
+    @State private var starFemale: Bool?
+    /// Cách tính tuổi khi xét Kim Lâu: từ Đông Chí hay từ Tết (mặc định). Cùng khóa với Android.
+    @AppStorage("ageFromDongChi") private var dongChi = false
+    @State private var years: PickPages.YearsBlock?
+    @State private var houseYears: PickPages.HouseBlock?
+    /// Kê giường: tuổi người nằm cùng (vợ, chồng); 0 là ngủ một mình.
+    @AppStorage("pick.bedPartner") private var bedPartner = 0
+    @State private var choreHow = false
+    /// Sang cát: tuổi người mất (chấm ngày) và người đứng lễ (chỉ tránh ngày xung), riêng với năm sinh của bạn.
+    @AppStorage("pick.deceased") private var deceased = 0
+    @AppStorage("pick.leader") private var ritualLeader = 0
 
     private var today: Int32 { AppZone.todayJd() }
     private var wedding: Bool { purpose.code == "CUOI_HOI" || purpose.code == "DINH_HON" }
@@ -28,6 +43,11 @@ struct PickDaysView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 ageStrip
+                if ChoreText.shared.isChore(p: purpose) { choreCard.id("chore") }
+                if let h = houseYears, !noAge { PickHouseYearsCard(b: h).id("houseyears") }
+                if yearsOn {
+                    if let y = years { PickYearsCard(b: y, engagement: purpose.code == "DINH_HON", dongChi: $dongChi).id("years") }
+                }
                 if let p = plan, planKey == key {
                     let page = PickPages.shared.page(p: p, persons: persons, today: today, range: range, avoid7: avoid7, weekendOnly: weekendOnly, full0: full)
                     content(page)
@@ -52,6 +72,7 @@ struct PickDaysView: View {
         .navigationTitle(PurposeCatalog.shared.screenTitle(p: purpose))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: key) { await load() }
+        .task(id: "\(key)|\(avoid7)|\(yearsOn)") { await loadYears() }
         .onAppear {
             if range.isEmpty {
                 range = PickPages.shared.defaultSpan(purpose: purpose, full: full)
@@ -63,6 +84,15 @@ struct PickDaysView: View {
             YearPickerSheet(title: a.title, note: a.note, year: a.current ?? 1990) { y in set(a, y) }
         }
         .sheet(isPresented: $plusOpen) { PlusSoonSheet() }
+        .sheet(isPresented: $checking) {
+            PickDateSheet(title: "Kiểm tra một ngày", today: today) { jd in open(jd) }
+        }
+        .sheet(isPresented: $pickingExam) {
+            PickDateSheet(title: "Ngày thi, phỏng vấn", today: today) { jd in
+                var l = examList.filter { $0 != jd }; l.append(jd)
+                examDates = l.suffix(3).map(String.init).joined(separator: ",")
+            }
+        }
         .navigationDestination(isPresented: $showDetail) {
             if let jd = openJd { DayDetailView(jd: jd, todayJd: today) }
         }
@@ -78,7 +108,18 @@ struct PickDaysView: View {
             if let b = profile.bride { out.append(Person(role: "Cô dâu", year: Int32(b))) }
             return out
         }
+        if purpose.code == "SANG_CAT" {
+            var out: [Person] = []
+            if deceased > 0 { out.append(Person(role: "Người mất", year: Int32(deceased))) }
+            if ritualLeader > 0 { out.append(Person(role: "Người đứng lễ", year: Int32(ritualLeader))) }
+            return out
+        }
         guard let y = profile.birthYear else { return [] }
+        if purpose.code == "KE_GIUONG" && bedPartner > 0 {
+            let f = profile.female
+            let (a, b) = f == true ? ("Vợ", "Chồng") : f == false ? ("Chồng", "Vợ") : ("Người nằm", "Người nằm cùng")
+            return [Person(role: a, year: Int32(y)), Person(role: b, year: Int32(bedPartner))]
+        }
         let role: String
         switch purpose.code {
         case "SANG_CAT": role = "Người mất"
@@ -89,17 +130,37 @@ struct PickDaysView: View {
         return [Person(role: role, year: Int32(y))]
     }
 
+    private var yearsOn: Bool { wedding && !noAge && profile.groom != nil && profile.bride != nil }
+
     private var key: String {
-        "\(purpose.code)|\(persons.map { "\($0.role)\($0.year)" }.joined(separator: ","))|\(profile.female.map { $0 ? "f" : "m" } ?? "-")|\(today)"
+        "\(dongChi)|\(bedPartner)|\(deceased)|\(ritualLeader)|\(purpose.code)|\(persons.map { "\($0.role)\($0.year)" }.joined(separator: ","))|\(profile.female.map { $0 ? "f" : "m" } ?? "-")|\(today)"
     }
 
     private func load() async {
-        let k = key, ps = persons, t = today, pu = purpose
+        let k = key, ps = persons, t = today, pu = purpose, dc = dongChi
         let fem: KotlinBoolean? = profile.female.map { KotlinBoolean(bool: $0) }
         let p = await Task.detached(priority: .userInitiated) {
-            PickPages.shared.plan(purpose: pu, persons: ps, today: t, female: fem)
+            PickPages.shared.planDc(purpose: pu, persons: ps, today: t, female: fem, dongChi: dc)
         }.value
         if k == key { plan = p; planKey = k }
+    }
+
+    /// Thẻ năm cưới: tính riêng (đổi tháng 7 âm, cách tính tuổi thì tính lại).
+    private func loadYears() async {
+        let ps0 = persons, t0 = today, pu = purpose, a70 = avoid7, fu0 = full
+        let fem: KotlinBoolean? = profile.female.map { KotlinBoolean(bool: $0) }
+        if !noAge && PickPages.shared.houseYearsOn(purpose: pu, persons: ps0, today: t0) {
+            houseYears = await Task.detached(priority: .userInitiated) {
+                PickPages.shared.houseYears(purpose: pu, persons: ps0, today: t0, female: fem, avoid7: a70, full: fu0)
+            }.value
+        } else {
+            houseYears = nil
+        }
+        guard yearsOn else { years = nil; return }
+        let ps = persons, t = today, dc = dongChi, a7 = avoid7, fu = full
+        years = await Task.detached(priority: .userInitiated) {
+            PickPages.shared.weddingYears(persons: ps, today: t, avoid7: a7, dongChi: dc, showDay: fu)
+        }.value
     }
 
     @ViewBuilder private var ageStrip: some View {
@@ -114,6 +175,14 @@ struct PickDaysView: View {
                     Spacer(minLength: 0)
                 }
                 smallLink("Xem theo tuổi") { noAge = false }
+            } else if purpose.code == "SANG_CAT" {
+                HStack(spacing: 10) {
+                    ageTile("Người mất", deceased > 0 ? deceased : nil) { asking = AgeAsk(who: "deceased", title: "Tuổi người mất", current: deceased > 0 ? deceased : nil) }
+                    ageTile("Người đứng lễ", ritualLeader > 0 ? ritualLeader : nil) { asking = AgeAsk(who: "leader", title: "Tuổi người đứng lễ", current: ritualLeader > 0 ? ritualLeader : nil) }
+                }
+                Text("Ngày chấm theo tuổi người mất; người đứng lễ (thường con trưởng, cháu đích tôn hoặc trưởng họ) chỉ cần tránh ngày xung tuổi. Người tuổi xung nên đứng xa lúc mở nắp quan, nhặt cốt; người có thai, trẻ nhỏ không nên có mặt.")
+                    .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                if deceased == 0 { smallLink("Chưa biết tuổi? Xem ngày tốt chung") { noAge = true } }
             } else if wedding {
                 HStack(spacing: 10) {
                     ageTile("Chú rể", profile.groom) { asking = AgeAsk(who: "groom", title: "Tuổi chú rể", current: profile.groom) }
@@ -136,6 +205,23 @@ struct PickDaysView: View {
                     Button("Không theo tuổi") { noAge = true }
                         .font(LAType.label).foregroundColor(LAColor.ink3)
                         .frame(minHeight: 44)
+                }
+                if purpose.code == "KE_GIUONG" {
+                    if bedPartner > 0 {
+                        HStack(spacing: 10) {
+                            Image(systemName: "person.2").font(.system(size: 18)).foregroundColor(LAColor.acc).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(persons.count > 1 ? persons[1].role : "Người nằm cùng").font(LAType.label).foregroundColor(LAColor.ink3)
+                                Text("\(CanChiCalculator.shared.year(lunarYear: Int32(bedPartner)).label) · \(String(bedPartner))").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                            }
+                            Spacer(minLength: 8)
+                            Button("Đổi") { asking = AgeAsk(who: "partner", title: "Tuổi người nằm cùng", current: bedPartner) }
+                                .font(LAType.secondaryStrong).foregroundColor(LAColor.acc).frame(minWidth: 44, minHeight: 44)
+                            Button("Ngủ một mình") { bedPartner = 0 }.font(LAType.label).foregroundColor(LAColor.ink3).frame(minHeight: 44)
+                        }
+                    } else {
+                        smallLink("Thêm tuổi người nằm cùng (vợ, chồng)") { asking = AgeAsk(who: "partner", title: "Tuổi người nằm cùng", current: nil) }
+                    }
                 }
             } else {
                 Text("Bạn tuổi gì?").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
@@ -169,7 +255,6 @@ struct PickDaysView: View {
 
     private var ageNote: String? {
         switch purpose.code {
-        case "SANG_CAT": return "Sang cát xem theo tuổi người mất."
         case "DAT_BEP": return "Bếp xem theo tuổi người nấu nhiều nhất."
         default: return nil
         }
@@ -198,6 +283,9 @@ struct PickDaysView: View {
     private func set(_ a: AgeAsk, _ y: Int) {
         switch a.who {
         case "groom": profile.groom = y
+        case "partner": bedPartner = y
+        case "deceased": deceased = y
+        case "leader": ritualLeader = y
         case "bride": profile.bride = y
         default: profile.birthYear = y
         }
@@ -210,6 +298,13 @@ struct PickDaysView: View {
         if let n = page.ageNote { PickNote(text: n) }
         if let n = page.funeralNote { PickNote(text: n) }
         if let n = ageNote, !noAge, profile.birthYear != nil { PickNote(text: n) }
+        // Nhiều nhà đã có sẵn ngày: kiểm tra ngày đó (Thi cử có thẻ chọn ngày riêng).
+        if purpose.code != "THI_CU" { PickCheckRow { checking = true }.id("check") }
+        specialCards.id("special")
+        if purpose.code == "THI_CU" || purpose.code == "CUNG_SAO_GIAI_HAN" {
+            Text(purpose.code == "THI_CU" ? "Nếu bạn tự chọn được ngày" : "Ngày tốt khác để cúng").font(LAType.title).foregroundColor(LAColor.ink)
+                .padding(.horizontal, 4).padding(.top, 6).accessibilityAddTraits(.isHeader)
+        }
         if let h = page.hero { PickHeroCard(h: h, onOpen: open) }
         spanBar(page).id("spans")
         if let f = page.few {
@@ -232,6 +327,64 @@ struct PickDaysView: View {
         if let t = page.avoidTitle { avoidView(page, t) }
         if let t = page.inviteTitle, let b = page.inviteBody { PlusInviteCard(title: t, text: b) { plusOpen = true } }
         Text(page.foot).font(LAType.label).foregroundColor(LAColor.ink3).padding(.horizontal, 4).padding(.top, 4)
+    }
+
+    /// Thẻ việc nhà (đặt bếp, kê giường): xét gì, câu an toàn, cách làm theo lệ, lối sang Xem hướng.
+    @ViewBuilder private var choreCard: some View {
+        let ct = ChoreText.shared
+        VStack(alignment: .leading, spacing: 6) {
+            Text(ct.kicker(p: purpose)).font(LAType.labelStrong).foregroundColor(LAColor.acc).accessibilityAddTraits(.isHeader)
+            Text(ct.rules(p: purpose, persons: Int32(persons.count))).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+            NavigationLink { HuongView(roomCode: ct.room(p: purpose)) } label: {
+                HStack(spacing: 3) {
+                    Text(ct.link(p: purpose)).font(LAType.secondaryStrong)
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                }
+                .foregroundColor(LAColor.acc).frame(minHeight: 44)
+            }
+            if let sf = ct.safety(p: purpose) { Text(sf).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true) }
+            Button { withAnimation(.easeInOut(duration: 0.2)) { choreHow.toggle() } } label: {
+                HStack {
+                    Text("Cách làm theo lệ phổ biến").font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
+                    Spacer()
+                    Image(systemName: choreHow ? "chevron.up" : "chevron.down").font(.system(size: 13, weight: .bold)).foregroundColor(LAColor.ink2)
+                }
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            if choreHow {
+                ForEach(ct.howTo(p: purpose), id: \.self) { t in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Circle().fill(LAColor.acc).frame(width: 6, height: 6).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
+                        Text(t).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Text(ct.HOW_FOOT).font(LAType.label).foregroundColor(LAColor.ink3).padding(.vertical, 4)
+            }
+        }
+        .padding(.horizontal, 18).padding(.top, 16).padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(LAColor.paper))
+    }
+
+    private var examList: [Int32] { examDates.split(separator: ",").compactMap { Int32($0) } }
+
+    /// Ba chế độ riêng: Cúng sao giải hạn, Thi cử, Xuất hành (dịp Tết).
+    @ViewBuilder private var specialCards: some View {
+        switch purpose.code {
+        case "CUNG_SAO_GIAI_HAN":
+            let y = noAge ? nil : profile.birthYear
+            PickStarCard(s: SpecialUi.shared.star(birthYear: y.map { KotlinInt(int: Int32($0)) }, female: (starFemale ?? profile.female).map { KotlinBoolean(bool: $0) }, today: today),
+                         onFemale: { starFemale = $0 }, onAddAge: { asking = AgeAsk(who: "me", title: roleTitle, current: nil) }, onOpen: open)
+        case "THI_CU":
+            PickExamCard(checks: SpecialUi.shared.exams(jds: examList.map { KotlinInt(int: $0) }, persons: persons, today: today),
+                         onAdd: { pickingExam = true }, onRemove: { j in examDates = examList.filter { $0 != j }.map(String.init).joined(separator: ",") }, onOpen: open)
+        case "XUAT_HANH":
+            if let t = SpecialUi.shared.tet(persons: persons, today: today) { PickTetCard(t: t, onOpen: open) }
+        default:
+            EmptyView()
+        }
     }
 
     private func open(_ jd: Int32) {

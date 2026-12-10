@@ -373,11 +373,11 @@ private struct TSResult: View {
                 .buttonStyle(.plain)
             }
             TSHow()
-            ShareLink(item: ui.shareText(name: p.name, r: r, year: Int32(year), nextYear: Int32(nextYear), full: full)) {
-                Text("Gửi kết quả").font(LAType.bodyStrong).foregroundColor(LAColor.acc)
-                    .frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(LAColor.accContainer))
+            // Thẻ ảnh 9:16 chỉ phần miễn phí (kể cả khi đang xem đầy đủ); chữ đi kèm như trước.
+            ShareImageButton(label: "Gửi kết quả", title: "Thần số học", text: ui.shareText(name: p.name, r: r, year: Int32(year), nextYear: Int32(nextYear), full: full)) {
+                ThanSoShareCard(name: p.name, lifePath: r.lifePath, personalYear: r.personalYear, year: year)
             }
-            .buttonStyle(.plain)
+            .id("share")
             tsT("Thần số học để tham khảo, giúp hiểu mình và người thân hơn; việc lớn vẫn nên cân nhắc kỹ. Kết quả gửi đi không kèm ngày sinh.", LAType.label, tsMuted)
                 .padding(.horizontal, 4)
         }
@@ -874,11 +874,9 @@ private struct TSPairView: View {
                 PlusInvite(title: "Hợp đôi đầy đủ", text: ui.pairOfferBody(na: na, nb: nb, year: Int32(year), nextYear: Int32(nextYear)),
                            items: ui.pairOfferItems(year: Int32(year), nextYear: Int32(nextYear))) { plusSoon = true }
             }
-            ShareLink(item: ui.pairShare(na: na, a: ra.lifePath, nb: nb, b: rb.lifePath, m: match, full: full)) {
-                Text("Gửi kết quả").font(LAType.bodyStrong).foregroundColor(LAColor.acc)
-                    .frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(LAColor.accContainer))
+            ShareImageButton(label: "Gửi ảnh", title: "Hợp đôi thần số", text: ui.pairShare(na: na, a: ra.lifePath, nb: nb, b: rb.lifePath, m: match, full: full)) {
+                ThanSoPairShareCard(na: na, a: ra.lifePath, nb: nb, b: rb.lifePath, kind: match.name, summary: say(match.summary))
             }
-            .buttonStyle(.plain)
             Button(action: onChange) {
                 Text("Hợp đôi với người khác").font(LAType.bodyStrong).foregroundColor(LAColor.acc).frame(maxWidth: .infinity, minHeight: 48)
             }
