@@ -292,6 +292,7 @@ xshot ls-list light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed
 xshot ls-new light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen new
 xshot ls-free light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_intro 1 -qa_ls_screen chart:seed
 xshot ls-full light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_read 1 -qa_plus plus -qa_ls_screen chart:seed
+xshot ls-legacy light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_legacy 1 -qa_ls_screen legacy:seed
 xshot ls-export light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen "chart:seed>export:seed"
 xshot ls-export-dark dark large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_screen "chart:seed>export:seed"
 xshot ls-ask light large 2026-12-09 10 -qa_tab 2 -qa_ls 1 -qa_laso seed -qa_ls_read 1 -qa_plus plus -qa_ls_screen chart:seed -qa_ls_scroll ask -laso.worries.seed "(cong_viec,tinh_cam=1)"

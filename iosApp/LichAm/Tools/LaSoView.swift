@@ -136,8 +136,8 @@ final class LSStore: ObservableObject {
     func importLegacy(_ old: [LegacyIos.LegacyLaso]) -> Int {
         var out = list
         var n = 0
-        for (i, o) in old.enumerated() where !out.contains(where: { $0.id == "legacy\(i)" }) {
-            out.append(LSRecord(id: "legacy\(i)", name: o.name, rel: out.isEmpty ? "self" : "khac", male: o.male, y: Int(o.year), m: Int(o.month), d: Int(o.day),
+        for o in old where !out.contains(where: { $0.id == "legacy\(o.index)" }) {
+            out.append(LSRecord(id: "legacy\(o.index)", name: o.name, rel: out.isEmpty ? "self" : "khac", male: o.male, y: Int(o.year), m: Int(o.month), d: Int(o.day),
                                 hour: Int(o.hour), minute: Int(o.minute), place: "vn"))
             n += 1
         }
@@ -204,6 +204,7 @@ struct LaSoView: View {
         if top.hasPrefix("palace:") { return "Cung" }
         if top.hasPrefix("year:") { return "Tiểu vận" }
         if top.hasPrefix("export:") { return "Tải lá số" }
+        if top.hasPrefix("legacy:") { return "Bản luận cũ, để tham khảo" }
         return "Lá số tử vi"
     }
 
@@ -254,6 +255,8 @@ private struct LSPage: View {
             LSPalaceScreen(rec: r, start: k, go: go)
         } else if p.count == 2, p[0] == "export", let r = store.record(p[1]) {
             LSExportScreen(rec: r)
+        } else if p.count == 2, p[0] == "legacy", let r = store.record(p[1]) {
+            LSLegacyScreen(rec: r)
         } else if p.count == 3, p[0] == "year", let r = store.record(p[1]), let y = Int(p[2]) {
             LSYearScreen(rec: r, year: y, replaceTop: replaceTop)
         } else {
@@ -642,6 +645,8 @@ private struct LSChartScreen: View {
                 } else {
                     LSHubFree(rec: rec, c: c, st: st, text: t, go: go)
                 }
+                // Lá chuyển từ app cũ: lối vào bản luận cũ, tách khỏi bài luận mới (Android LegacyEntryRow).
+                LSLegacyRow(rec: rec) { go("legacy:\(rec.id)") }
             } else {
                 HStack(spacing: 10) {
                     ProgressView().tint(LAColor.lunar)
@@ -2217,5 +2222,151 @@ private struct LSExportScreen: View {
             }
             .tint(LAColor.lunar).padding(.vertical, 8)
         }
+    }
+}
+
+// MARK: - Bản luận cũ (app Flutter 2.x)
+
+/// Bài luận của lá số lập ở app cũ (Android LegacyReadings): đọc GetStorage.gs, interpretation_cache.gs trong Documents một lần, ở luồng nền.
+final class LSLegacy: ObservableObject {
+    static let shared = LSLegacy()
+    @Published private(set) var map: [String: LegacyIos.LegacyReading]? = nil
+    private var started = false
+
+    func load() {
+        if started { return }
+        started = true
+        // CI: qa_ls_legacy=1 dùng bài mẫu cho lá "seed" (Nguyễn Văn An, 15/4/1990, giờ Thìn).
+        if UserDefaults.standard.string(forKey: "qa_ls_legacy") == "1" {
+            let item = #"{"ho_ten":"Nguyễn Văn An","gioi_tinh":"Nam","ngay_sinh":"1990-04-15T00:00:00.000","gio_sinh":"Thìn (7h-9h)","created_at":"2026-04-20T10:00:00.000","interpretation_data":{"raw_content":"# Tổng quan lá số
+Người tuổi Canh Ngọ, **Mệnh Lộ Bàng Thổ**.
+- Tính tình thẳng thắn, chịu khó.
+- Trung vận khá, hậu vận an nhàn."},"data":{"input_summary":{"ho_ten":"Nguyễn Văn An","gioi_tinh":"Nam","duong_lich_str":"15/04/1990","am_lich_str":"21/03/1990","nam_xem":"2026"}}}"#
+            let cache = #"{"nguyễn văn an|nam|15/04/1990|21/03/1990|2026_MỆNH":"Cung Mệnh có **Tử Vi** tọa thủ.","nguyễn văn an|nam|15/04/1990|21/03/1990|2026_QUAN LỘC":"Công việc ổn định."}"#
+            let m = LegacyIos.shared.readings(getStorageRaw: "{\"laso_list\":[\(item)]}", interpCacheRaw: cache)
+            map = m["legacy0"].map { ["seed": $0] } ?? [:]
+            return
+        }
+        DispatchQueue.global(qos: .utility).async {
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            func file(_ name: String) -> String? {
+                guard let docs else { return nil }
+                for n in ["\(name).gs", "\(name).bak"] {
+                    if let s = try? String(contentsOf: docs.appendingPathComponent(n), encoding: .utf8), !s.isEmpty { return s }
+                }
+                return nil
+            }
+            let gs = file("GetStorage")
+            let m = gs == nil ? [:] : LegacyIos.shared.readings(getStorageRaw: gs, interpCacheRaw: file("interpretation_cache"))
+            DispatchQueue.main.async { self.map = m }
+        }
+    }
+
+    /// Bài cũ của [rec] nếu còn đúng lá đó (chưa sửa ngày, giờ sinh, giới tính).
+    func reading(_ rec: LSRecord) -> LegacyIos.LegacyReading? {
+        guard rec.id.hasPrefix("legacy") || rec.id == "seed", let r = map?[rec.id], !r.isEmpty,
+              r.matches(year: Int32(rec.y), month: Int32(rec.m), day: Int32(rec.d), male: rec.male, hour: Int32(rec.hour)) else { return nil }
+        return r
+    }
+}
+
+private struct LSLegacyRow: View {
+    let rec: LSRecord
+    let onOpen: () -> Void
+    @ObservedObject private var legacy = LSLegacy.shared
+    var body: some View {
+        Group {
+            if legacy.reading(rec) != nil {
+                Button(action: onOpen) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Bản luận cũ từ phiên bản trước").font(LAType.bodyStrong).foregroundColor(LAColor.ink)
+                            Text("Bài luận lập ở phiên bản trước, để đọc lại và tham khảo").font(LAType.label).foregroundColor(LAColor.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(LAColor.ink3)
+                    }
+                    .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(LAColor.paper))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .onAppear { if rec.id.hasPrefix("legacy") || rec.id == "seed" { legacy.load() } }
+    }
+}
+
+private struct LSLegacyScreen: View {
+    let rec: LSRecord
+    @ObservedObject private var legacy = LSLegacy.shared
+    @State private var open: Set<Int> = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let r = legacy.reading(rec) {
+                LSCard(gap: 6) {
+                    // Chủ sản phẩm 8/12/2026 (Android): không nói bài cũ "chưa soát" hay "khác sách".
+                    Text("Đây là bài luận của lá số này ở phiên bản Lịch Âm trước" + (r.made.map { " (lập ngày \($0))" } ?? "") + ", giữ nguyên để bạn đọc lại. "
+                         + "Phiên bản mới luận theo cách tính và nội dung soạn mới, nên có chỗ cách diễn đạt và nhận định khác. Bài luận chính hiện nay nằm ở phần Luận giải.")
+                        .font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                if let g = r.general {
+                    LSCard(gap: 8) {
+                        Text("Bài luận chung").font(LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
+                        LSLegacyText(md: g)
+                    }
+                }
+                if !r.palaceTexts.isEmpty {
+                    LSCard(gap: 0) {
+                        Text("Luận từng cung").font(LAType.emphasis).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader).padding(.bottom, 4)
+                        ForEach(Array(r.palaceNames.enumerated()), id: \.offset) { i, name in
+                            LSExpand(text: "Cung \(name)", open: open.contains(i)) { if open.contains(i) { open.remove(i) } else { open.insert(i) } }
+                            if open.contains(i) { LSLegacyText(md: r.palaceTexts[i]).padding(.bottom, 10) }
+                        }
+                    }
+                }
+            } else if legacy.map != nil {
+                Text("Lá số này không có bản luận cũ, hoặc thông tin lá số đã sửa sau khi chuyển sang.").font(LAType.body).foregroundColor(LAColor.ink2)
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+            } else {
+                ProgressView().tint(LAColor.lunar).padding(.top, 8)
+            }
+        }
+        .onAppear { legacy.load() }
+    }
+}
+
+/// Chữ bài cũ: máy chủ app cũ trả markdown đơn giản (#, -, *, **đậm**).
+private struct LSLegacyText: View {
+    let md: String
+    var body: some View {
+        let lines = md.replacingOccurrences(of: "\r", with: "").components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.trimmingCharacters(in: CharacterSet(charactersIn: "-*_=")).isEmpty }
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                if line.hasPrefix("#") {
+                    Text(String(line.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "**", with: ""))
+                        .font(LAType.bodyStrong).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                } else if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("• ") {
+                    Text(Self.bold("• " + String(line.dropFirst(2)).trimmingCharacters(in: .whitespaces))).font(LAType.body).foregroundColor(LAColor.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(Self.bold(line)).font(LAType.body).foregroundColor(LAColor.ink).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    static func bold(_ s: String) -> AttributedString {
+        var out = AttributedString()
+        for (i, part) in s.components(separatedBy: "**").enumerated() {
+            var a = AttributedString(part)
+            if i % 2 == 1 { a.inlinePresentationIntent = .stronglyEmphasized }
+            out += a
+        }
+        return out
     }
 }

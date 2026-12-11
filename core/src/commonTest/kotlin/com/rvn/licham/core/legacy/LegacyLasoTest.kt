@@ -49,4 +49,29 @@ class LegacyLasoTest {
         assertEquals(999, L.premiumSlots(true, 5000))
         assertEquals(0, L.premiumSlots(true, 0))
     }
+
+    @Test fun indexKeepsPositionInOldList() {
+        val r = L.lasoList("""{"laso_list":[{"is_empty":true},{"ho_ten":"B","gioi_tinh":"Nam","ngay_sinh":"1980-02-03T00:00:00.000"}]}""")
+        assertEquals(1, r.size); assertEquals(1, r[0].index)
+    }
+
+    @Test fun readingsGeneralAndPalaces() {
+        val item = """{"ho_ten":"An","gioi_tinh":"Nam","ngay_sinh":"1990-04-15T00:00:00.000","gio_sinh":"Thìn (7h-9h)","is_paid":true,
+            "created_at":"2026-04-20T10:00:00.000","interpretation_data":{"raw_content":"# Tổng quan
+- **Mệnh** tốt"},
+            "data":{"input_summary":{"ho_ten":"An","gioi_tinh":"Nam","duong_lich_str":"15/04/1990","am_lich_str":"20/03/1990","nam_xem":"2026"}}}"""
+        val waiting = """{"ho_ten":"C","gioi_tinh":"Nữ","ngay_sinh":"1991-01-01T00:00:00.000","interpretation_data":{"raw_content":"Nội dung đang được xử lý"}}"""
+        val cache = """{"an|nam|15/04/1990|20/03/1990|2026_QUAN LỘC":"Quan lộc sáng","an|nam|15/04/1990|20/03/1990|2026_MỆNH":"Mệnh vững",
+            "khac|nam|x|y|2026_MỆNH":"không phải"}"""
+        val m = L.readings("""{"laso_list":[$item,$waiting]}""", cache)
+        assertEquals(setOf("legacy0"), m.keys)
+        val r = m.getValue("legacy0")
+        assertEquals("20/4/2026", r.made)
+        assertTrue(r.general!!.startsWith("# Tổng quan"))
+        assertEquals(listOf("Mệnh", "Quan Lộc"), r.palaceNames)
+        assertEquals(listOf("Mệnh vững", "Quan lộc sáng"), r.palaceTexts)
+        assertTrue(r.matches(1990, 4, 15, true, 8))
+        assertEquals(false, r.matches(1990, 4, 15, true, -1))
+        assertEquals(0, L.readings(null, null).size)
+    }
 }

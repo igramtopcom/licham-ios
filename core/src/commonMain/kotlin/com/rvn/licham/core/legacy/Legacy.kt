@@ -276,9 +276,9 @@ object LegacyIos {
 
     /**
      * Một lá của `laso_list` app cũ (Android LaSoStore.legacyRecord): [hour] giờ đồng hồ 0..23, -1 chưa rõ; [paid] mở bằng lượt trả tiền ở app cũ.
-     * [key]: khóa quyền "laso:y-m-d-m|f" (Android Items.laso), để lá đã trả tiền mở mãi như ở app cũ.
+     * [index]: vị trí trong `laso_list` (mã lá ở bản mới là "legacy" + vị trí, như Android). [key]: khóa quyền "laso:y-m-d-m|f" (Android Items.laso), để lá đã trả tiền mở mãi như ở app cũ.
      */
-    class LegacyLaso(val name: String, val male: Boolean, val year: Int, val month: Int, val day: Int, val hour: Int, val minute: Int, val paid: Boolean) {
+    class LegacyLaso(val index: Int, val name: String, val male: Boolean, val year: Int, val month: Int, val day: Int, val hour: Int, val minute: Int, val paid: Boolean) {
         val key: String get() = "laso:$year-$month-$day-${if (male) "m" else "f"}"
     }
 
@@ -290,13 +290,18 @@ object LegacyIos {
             is JsonPrimitive -> v.takeIf { it.isString }?.let { runCatching { Json.parseToJsonElement(it.content) }.getOrNull() } as? JsonArray
             else -> null
         } ?: return emptyList()
-        return list.mapNotNull { e ->
-            val o = e as? JsonObject ?: return@mapNotNull null
+        return lasoListOf(list).filterNotNull()
+    }
+
+    /** Lá ở từng vị trí của `laso_list` (null nếu lá trống, thiếu ngày sinh). */
+    private fun lasoListOf(list: JsonArray): List<LegacyLaso?> {
+        return list.mapIndexed { i, e ->
+            val o = e as? JsonObject ?: return@mapIndexed null
             fun s(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
             fun b(k: String) = (o[k] as? JsonPrimitive)?.booleanOrNull == true
-            if (b("is_empty")) return@mapNotNull null
-            val (y, m, d) = lasoSolar(s("ngay_sinh")) ?: return@mapNotNull null
-            if (y < 1800) return@mapNotNull null
+            if (b("is_empty")) return@mapIndexed null
+            val (y, m, d) = lasoSolar(s("ngay_sinh")) ?: return@mapIndexed null
+            if (y < 1800) return@mapIndexed null
             val gio = s("gio_sinh").orEmpty()
             val chi = birthHour(gio)
             val f = fold(gio)
@@ -308,8 +313,71 @@ object LegacyIos {
             }
             val sex = s("gioi_tinh").orEmpty()
             val male = when (fold(sex)) { "male", "nam", "m", "trai" -> true; "female", "nu", "f", "gai" -> false; else -> !sex.contains("Nữ", true) }
-            LegacyLaso(s("ho_ten").orEmpty(), male, y, m, d, h, min, b("is_paid") && fold(sex) in GENDER_WORDS)
+            LegacyLaso(i, s("ho_ten").orEmpty(), male, y, m, d, h, min, b("is_paid") && fold(sex) in GENDER_WORDS)
         }
+    }
+
+    /**
+     * Bài luận của lá số lập ở app cũ (Android LegacyReading): giữ nguyên để người dùng đọc lại sau khi cập nhật.
+     * [hour] như [LegacyLaso.hour]; [made] ngày lập "20/4/2026"; [general] bài chung; [palaceNames], [palaceTexts]: luận từng cung theo thứ tự Role.
+     */
+    class LegacyReading(
+        val year: Int, val month: Int, val day: Int, val male: Boolean, val hour: Int,
+        val made: String?, val general: String?, val palaceNames: List<String>, val palaceTexts: List<String>,
+    ) {
+        val isEmpty: Boolean get() = general.isNullOrBlank() && palaceTexts.isEmpty()
+        /** Còn đúng lá đã chuyển sang (chưa sửa ngày, giờ sinh, giới tính). */
+        fun matches(year: Int, month: Int, day: Int, male: Boolean, hour: Int): Boolean =
+            this.year == year && this.month == month && this.day == day && this.male == male && this.hour == hour
+    }
+
+    /** Chữ app cũ đặt tạm khi máy chủ chưa trả xong: không phải bài luận. */
+    private val PLACEHOLDER = listOf("đang được xử lý", "đang tải", "Nội dung luận giải sẽ được cập nhật")
+
+    private fun readingText(s: String?): String? = s?.trim()?.takeIf { t -> t.isNotEmpty() && PLACEHOLDER.none { t.contains(it, ignoreCase = true) } }
+
+    private fun str(o: JsonObject?, k: String): String? = (o?.get(k) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+
+    /**
+     * Bài luận của các lá trong `laso_list` theo mã lá ở bản mới ("legacy" + vị trí, như [lasoList] khi nhập vào Lá số).
+     * [interpCacheRaw]: `interpretation_cache.gs` của app cũ (luận từng cung, khóa "<mã lá>_<TÊN CUNG>"), null nếu không có.
+     */
+    fun readings(getStorageRaw: String?, interpCacheRaw: String?): Map<String, LegacyReading> {
+        val root = getStorageRaw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject ?: return emptyMap()
+        val list = when (val v = root["laso_list"]) {
+            is JsonArray -> v
+            is JsonPrimitive -> v.takeIf { it.isString }?.let { runCatching { Json.parseToJsonElement(it.content) }.getOrNull() } as? JsonArray
+            else -> null
+        } ?: return emptyMap()
+        val cache = interpCacheRaw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject
+        val lasos = lasoListOf(list)
+        val roles = com.rvn.licham.core.laso.Role.entries
+        val out = LinkedHashMap<String, LegacyReading>()
+        list.forEachIndexed { i, e ->
+            val o = e as? JsonObject ?: return@forEachIndexed
+            val rec = lasos[i] ?: return@forEachIndexed
+            val interp = o["interpretation_data"] as? JsonObject
+            val general = readingText(str(interp, "raw_content")) ?: readingText(str(interp?.get("sections") as? JsonObject, "overview"))
+            val byRole = HashMap<Int, String>()
+            if (cache != null) {
+                val input = (o["data"] as? JsonObject)?.get("input_summary") as? JsonObject
+                fun f(k: String) = str(input, k)?.trim().orEmpty()
+                val prefix = "${f("ho_ten").lowercase()}|${f("gioi_tinh").lowercase()}|${f("duong_lich_str")}|${f("am_lich_str")}|${f("nam_xem")}_"
+                for ((k, v) in cache) {
+                    if (!k.startsWith(prefix)) continue
+                    val name = fold(k.removePrefix(prefix))
+                    val r = roles.indexOfFirst { fold(it.label) == name }.takeIf { it >= 0 } ?: continue
+                    readingText((v as? JsonPrimitive)?.takeIf { it.isString }?.content)?.let { byRole[r] = it }
+                }
+            }
+            val made = (str(interp, "created_at") ?: str(o, "created_at"))?.let { s ->
+                Regex("""^(\d{4})-(\d{2})-(\d{2})""").find(s)?.groupValues?.let { g -> "${g[3].toInt()}/${g[2].toInt()}/${g[1]}" }
+            }
+            val idx = byRole.keys.sorted()
+            val r = LegacyReading(rec.year, rec.month, rec.day, rec.male, rec.hour, made, general, idx.map { roles[it].label }, idx.map { byRole.getValue(it) })
+            if (!r.isEmpty) out["legacy$i"] = r
+        }
+        return out
     }
 
     private val GENDER_WORDS = setOf("male", "nam", "m", "trai", "female", "nu", "f", "gai")

@@ -71,7 +71,7 @@ final class ThayChat: ObservableObject {
         if let v = demo { loadDemo(v) }
     }
 
-    var installId: String { Self.hexId("thay.install") }
+    var installId: String { InstallId.value }
     private var accountId: String { Self.hexId("thay.account") }
     private static func hexId(_ key: String) -> String {
         let d = UserDefaults.standard
