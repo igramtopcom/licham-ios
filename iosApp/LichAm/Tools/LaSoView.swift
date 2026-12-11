@@ -89,7 +89,8 @@ struct LSRecord: Codable, Identifiable, Equatable {
         return LaSoUi.shared.input(name: name, male: male, year: Int32(y), month: Int32(m), day: Int32(d), hour: Int32(hour), minute: Int32(minute), place: place, viewYear: viewYear)
     }
     func chart(_ viewYear: Int32 = lsViewYear()) -> Chart { LaSoUi.shared.chart(input: input(viewYear)) }
-    var item: String { "laso.\(id)" }
+    /// Khóa quyền: theo ngày sinh dương và giới tính như Android (sửa tên, giờ sinh không mất lá đã mua).
+    var item: String { PItem.laso(y, m, d, male: male) }
 }
 
 let lsRelations: [(String, String)] = [("self", "Bản thân"), ("bo", "Bố"), ("me", "Mẹ"), ("vo", "Vợ"), ("chong", "Chồng"), ("con", "Con"), ("khac", "Người khác")]
@@ -126,6 +127,8 @@ final class LSStore: ObservableObject {
 
     func record(_ id: String) -> LSRecord? { list.first { $0.id == id } }
     func save(_ r: LSRecord) {
+        // Lá số đã mua mà sửa ngày sinh, giới tính: chuyển quyền sang khóa mới (tối đa Premium.lasoRebinds lần mỗi lá).
+        if let old = record(r.id), old.item != r.item { Premium.shared.rebindLaso(old.item, r.item) }
         if let i = list.firstIndex(where: { $0.id == r.id }) { list[i] = r } else { list.append(r) }
     }
     func remove(_ id: String) { list.removeAll { $0.id == id }; read[id] = nil }
@@ -618,7 +621,7 @@ private struct LSChartScreen: View {
                 Text("Chưa tải được lời luận. Lưới 12 cung vẫn xem được ở tab bên cạnh.").font(LAType.secondary).foregroundColor(LAColor.ink2).padding(.horizontal, 4)
             } else if let t = text.text, let st = text.story(rec) {
                 if premium.open(rec.item) {
-                    LSHubFull(rec: rec, c: c, st: st, text: t, go: go)
+                    LSHubFull(rec: rec, c: c, st: st, text: t, go: go).keepPlus(rec.item, true)
                 } else {
                     LSHubFree(rec: rec, c: c, st: st, text: t, go: go)
                 }
@@ -764,19 +767,39 @@ private struct LSFootnote: View {
     }
 }
 
-/// Thẻ mời bản đầy đủ: trên iPhone chưa mua được, báo sắp có.
+/// Thẻ mời bản đầy đủ (LaSoInvite Android): mua lẻ lá số này hoặc Plus; còn lượt mở đã mua thì dùng lượt.
 private struct LSInvite: View {
+    let rec: LSRecord
     let st: LaSoStory.Story?
     var title: String? = nil
     var text = "Đọc trọn bài luận: chiều sâu từng mặt đời sống và vận từng năm."
-    @State private var soon = false
+    @ObservedObject private var pm = Premium.shared
+    @State private var offer: PaywallOffer?
+    @State private var ask = false
+
     var body: some View {
-        PlusInvite(title: title ?? LaSoUi.shared.inviteTitle(st: st), text: text, items: LaSoUi.shared.inviteItems(st: st, year: lsViewYear())) { soon = true }
-            .alert("Bản đầy đủ sắp có trên iPhone", isPresented: $soon) {
-                Button("Đã hiểu", role: .cancel) {}
-            } message: {
-                Text("Phần cơ bản của lá số vẫn xem được mãi. Gói Plus và mua lẻ lá số đang được làm cho iPhone.")
+        let head = LaSoUi.shared.inviteTitle(st: st)
+        let who = head.components(separatedBy: "lá số của ").dropFirst().first
+        let items = LaSoUi.shared.inviteItems(st: st, year: lsViewYear())
+        let credit = pm.credit(StoreID.laso)
+        let o = PaywallOffer(title: head, body: "Phần cơ bản vẫn xem được mãi.", includes: items, single: StoreID.laso, singleLabel: "Mở lá số này",
+                             singleNote: "Trả một lần, xem mãi, gồm tiểu vận mọi năm. Sửa giờ sinh không mất lá đã mua.", target: rec.item,
+                             what: "lá số đầy đủ của \(who ?? "người này")")
+        VStack(alignment: .leading, spacing: 4) {
+            if credit > 0 {
+                PlusInvite(title: title ?? head, text: text, button: "Dùng lượt mở đã có (còn \(credit))", items: items) { ask = true }
+                Button("Xem các gói") { offer = o }.font(LAType.secondaryStrong).foregroundColor(LAColor.acc).frame(minHeight: 44).padding(.horizontal, 4)
+            } else {
+                PlusInvite(title: title ?? head, text: text, items: items) { offer = o }
             }
+        }
+        .paywall($offer)
+        .alert("Dùng lượt mở lá số?", isPresented: $ask) {
+            Button("Để sau", role: .cancel) {}
+            Button("Dùng lượt") { pm.useCredit(StoreID.laso, rec.item) }
+        } message: {
+            Text((who.map { "Mở đầy đủ lá số của \($0)" } ?? "Mở đầy đủ lá số này") + " bằng một lượt đã mua. Bạn còn \(credit) lượt; lá số này sẽ giữ mở. Sửa giờ sinh không ảnh hưởng. Ngày sinh, giới tính được sửa tối đa \(Premium.lasoRebinds) lần.")
+        }
     }
 }
 
@@ -844,7 +867,7 @@ private struct LSHubFree: View {
                 LSExpand(text: all ? "Thu gọn" : "Xem cả 12 cung", open: all) { all.toggle() }
             }
             LSAskCard(rec: rec, c: c, text: text, full: false).id("ask")
-            LSInvite(st: st)
+            LSInvite(rec: rec, st: st)
             if !read.isEmpty { LSGuideRow(lines: st.guide) }
             LSFootnote()
         }
@@ -1128,7 +1151,7 @@ private struct LSStoryScreen: View {
                         Text("Chương \(index + 1) · \(ch.title)").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
                         if index < st.toc.count, !st.toc[index].summary.isEmpty { Text(st.toc[index].summary).font(LAType.secondary).foregroundColor(LAColor.ink2) }
                     }
-                    LSInvite(st: st, title: "Đọc chương \(index + 1) và các chương còn lại", text: "Chương này có trong bản đầy đủ của lá số.")
+                    LSInvite(rec: rec, st: st, title: "Đọc chương \(index + 1) và các chương còn lại", text: "Chương này có trong bản đầy đủ của lá số.")
                 } else {
                     LSCard(gap: 6) {
                         Text(ch.title).font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
@@ -1150,7 +1173,7 @@ private struct LSStoryScreen: View {
                         Text("Chương sau: \(st.chapters[index + 1].title)").font(LAType.secondary).foregroundColor(LAColor.ink2).padding(.horizontal, 4)
                     }
                     if !full && index == 0 && total > 1 {
-                        LSInvite(st: st, title: "Đọc tiếp chương 2 · \(st.chapters[1].title)", text: "Các chương sau có trong bản đầy đủ của lá số.")
+                        LSInvite(rec: rec, st: st, title: "Đọc tiếp chương 2 · \(st.chapters[1].title)", text: "Các chương sau có trong bản đầy đủ của lá số.")
                     }
                 }
                 HStack(spacing: 10) {
@@ -1599,7 +1622,7 @@ private struct LSPalaceScreen: View {
                 }
             }
             if !open, s != nil {
-                LSInvite(st: st, title: "Luận đầy đủ cung " + LaSoUi.shared.roleLabel(c: c, chi: k),
+                LSInvite(rec: rec, st: st, title: "Luận đầy đủ cung " + LaSoUi.shared.roleLabel(c: c, chi: k),
                          text: "Lời luận theo bộ chính tinh, độ sáng, sao phụ, Tứ Hóa của cung; mức thuận lợi và việc nên làm.")
             }
             HStack(spacing: 10) {
@@ -1653,7 +1676,7 @@ private struct LSYearScreen: View {
             }
             if let t = text.text {
                 if !full {
-                    LSInvite(st: text.story(rec), title: year == now ? "Tiểu vận chi tiết năm \(String(year))" : "Tiểu vận năm \(String(year))",
+                    LSInvite(rec: rec, st: text.story(rec), title: year == now ? "Tiểu vận chi tiết năm \(String(year))" : "Tiểu vận năm \(String(year))",
                              text: "Từng mặt trong năm, sao lưu niên, vận theo từng tháng âm; xem được năm tới và các năm khác.")
                 } else if let secs, builtFor == year {
                     ForEach(Array(secs.enumerated()), id: \.offset) { _, s in

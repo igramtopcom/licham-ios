@@ -329,7 +329,7 @@ private struct TSResult: View {
     @State private var more = false
     @State private var sheet: TSRowPick?
     @State private var chapterYear: Int
-    @State private var plusSoon = false
+    @State private var offer: PaywallOffer?
     private let ui = ThanSoUi.shared
 
     init(p: TSPerson, onChange: @escaping () -> Void, onPair: @escaping () -> Void) {
@@ -347,7 +347,7 @@ private struct TSResult: View {
         let lp = ui.main(n: r.lifePath)
         let full = premium.open("thanso." + p.id)
         Group {
-            head(r, lp)
+            head(r, lp).keepPlus("thanso." + p.id, full)
             yearCard(r, year: year, month: month, nextYear: nextYear, full: full)
             if full {
                 TSPortrait(r: r)
@@ -364,7 +364,10 @@ private struct TSResult: View {
                 }
             } else {
                 PlusInvite(title: "Xem đầy đủ thần số học", text: ui.offerBody(who: p.short, year: Int32(year), nextYear: Int32(nextYear)),
-                           items: ui.offerItems(who: p.short, year: Int32(year), nextYear: Int32(nextYear))) { plusSoon = true }
+                           items: ui.offerItems(who: p.short, year: Int32(year), nextYear: Int32(nextYear))) {
+                    offer = PaywallOffer(title: "Xem đầy đủ thần số học của \(p.short)", body: ui.offerBody(who: p.short, year: Int32(year), nextYear: Int32(nextYear)),
+                                         includes: ui.offerItems(who: p.short, year: Int32(year), nextYear: Int32(nextYear)), traditional: false)
+                }
             }
             ZCard(gap: 10) {
                 HStack(spacing: 10) {
@@ -407,7 +410,7 @@ private struct TSResult: View {
             .presentationDetents([.medium, .large])
             .background(LAColor.paper.ignoresSafeArea())
         }
-        .unlockAlerts(.constant(nil), plusSoon: $plusSoon)
+        .paywall($offer)
     }
 
     private func head(_ r: ThanSo.Result, _ lp: ThanSoText.Main?) -> some View {
@@ -788,7 +791,7 @@ private struct TSPairView: View {
     @ObservedObject private var premium = Premium.shared
     @Environment(\.dynamicTypeSize) private var dts
     @State private var pairYear: Int
-    @State private var plusSoon = false
+    @State private var offer: PaywallOffer?
     @State private var allNotes = false
     private let ui = ThanSoUi.shared
 
@@ -812,6 +815,7 @@ private struct TSPairView: View {
         let say = { (s: String) in ui.say(t: s, a: ra.lifePath, na: na, b: rb.lifePath, nb: nb) }
         let full = premium.open("thanso." + ui.pairKey(a: a.id, b: b.id))
         let seal: CGFloat = dts >= .xxLarge ? 88 : 72
+        Color.clear.frame(height: 0).keepPlus("thanso." + ui.pairKey(a: a.id, b: b.id), full)
         Group {
             ZLacquerCard(header: {
                 HStack {
@@ -885,7 +889,10 @@ private struct TSPairView: View {
                 }
             } else {
                 PlusInvite(title: "Hợp đôi đầy đủ", text: ui.pairOfferBody(na: na, nb: nb, year: Int32(year), nextYear: Int32(nextYear)),
-                           items: ui.pairOfferItems(year: Int32(year), nextYear: Int32(nextYear))) { plusSoon = true }
+                           items: ui.pairOfferItems(year: Int32(year), nextYear: Int32(nextYear))) {
+                    offer = PaywallOffer(title: "Hợp đôi đầy đủ: \(na) và \(nb)", body: ui.pairOfferBody(na: na, nb: nb, year: Int32(year), nextYear: Int32(nextYear)),
+                                         includes: ui.pairOfferItems(year: Int32(year), nextYear: Int32(nextYear)), traditional: false)
+                }
             }
             ShareImageButton(label: "Gửi ảnh", title: "Hợp đôi thần số", text: ui.pairShare(na: na, a: ra.lifePath, nb: nb, b: rb.lifePath, m: match, full: full)) {
                 ThanSoPairShareCard(na: na, a: ra.lifePath, nb: nb, b: rb.lifePath, kind: match.name, summary: say(match.summary))
@@ -897,7 +904,7 @@ private struct TSPairView: View {
             tsT("Hợp đôi để tham khảo, giúp hai người hiểu nhau hơn; mối quan hệ nào cũng do hai người cùng vun đắp. Kết quả gửi đi không kèm ngày sinh.", LAType.label, tsMuted)
                 .padding(.horizontal, 4)
         }
-        .unlockAlerts(.constant(nil), plusSoon: $plusSoon)
+        .paywall($offer)
     }
 
     private func fourCard(_ ra: ThanSo.Result, _ rb: ThanSo.Result, _ na: String, _ nb: String) -> some View {

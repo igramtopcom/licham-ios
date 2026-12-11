@@ -419,7 +419,7 @@ struct NatalView: View {
     }()
     @State private var detail: String? = UserDefaults.standard.string(forKey: "qa_natal_detail")
     @State private var glossary = UserDefaults.standard.string(forKey: "qa_natal_terms") == "1"
-    @State private var soon = false
+    @State private var offer: PaywallOffer?
     @State private var pairOpen = UserDefaults.standard.string(forKey: "qa_natal_pair") != nil
     @State private var partnerId: String? = UserDefaults.standard.string(forKey: "qa_natal_pair").flatMap { $0.isEmpty || $0 == "1" ? nil : $0 } ?? UserDefaults.standard.string(forKey: "natal.partner")
     @State private var addingPartner = false
@@ -467,11 +467,13 @@ struct NatalView: View {
             if let r = box.ready?.reading { NatalDetailSheet(d: NatalUi.shared.detail(r: r, key: k.id)) }
         }
         .sheet(isPresented: $glossary) { NatalGlossary() }
-        .alert("Bản đầy đủ sắp có trên iPhone", isPresented: $soon) {
-            Button("Đã hiểu", role: .cancel) {}
-        } message: {
-            Text("Bìa, vòng sao, Nét chính và chủ đề đầu vẫn xem được mãi. Gói Plus và mua lẻ đang được làm cho iPhone.")
-        }
+        .paywall($offer)
+    }
+
+    /// Lời mời Bản đồ sao đầy đủ (natalOffer Android).
+    private func natalOffer(_ ready: NatalUi.Ready) -> PaywallOffer {
+        PaywallOffer(title: "Xem đầy đủ bản đồ sao", body: "Bản đầy đủ đọc thêm các mặt khác của bản đồ, cùng phần cho người muốn xem kỹ.",
+                     includes: NatalUi.shared.offerItems(r: ready.reading, eastWest: ready.ew != nil, year: ready.year), traditional: false)
     }
 
     @ViewBuilder private func content(_ proxy: ScrollViewProxy) -> some View {
@@ -486,7 +488,7 @@ struct NatalView: View {
                 NatalPairSection(me: rec, records: store.records,
                                  partnerId: Binding(get: { partnerId }, set: { partnerId = $0; UserDefaults.standard.set($0, forKey: "natal.partner") }),
                                  onAdd: { addingPartner = true; editing = NatalRec.blank("Người yêu") },
-                                 onBack: { pairOpen = false }, onLocked: { soon = true })
+                                 onBack: { pairOpen = false }, onLocked: { offer = $0 })
             } else if let ready = box.ready, box.key == rec {
                 page(rec, ready)
             } else {
@@ -525,22 +527,22 @@ struct NatalView: View {
         let r = ready.reading
         let full = pm.open(rec.item)
         let voice = ready.voice
-        NatalCover(rec: rec, r: r, onEdit: { editing = rec }, onTap: { detail = $0 })
+        NatalCover(rec: rec, r: r, onEdit: { editing = rec }, onTap: { detail = $0 }).keepPlus(rec.item, full)
         if rec.pg {
             NNotice(msg: "Nơi sinh đang lấy tạm theo miền. Chọn đúng tỉnh hoặc thành phố để Cung Mọc và các nhà chính xác hơn.", action: "Chọn nơi sinh") { editing = rec }
         }
         if let n = NatalUi.shared.timeNotice(rec: rec.kt, r: r) { NNotice(msg: n[0], action: n[1]) { editing = rec } }
         NPairEntry(rec: rec) { pairOpen = true }
         NatalKeys(r: r) { detail = $0 }
-        NatalThemes(rec: rec, ready: ready, full: full, onLocked: { soon = true }, onWhy: { detail = $0 }, onTerms: { glossary = true })
-        NatalYearSection(y: ready.year, full: full, voice: voice) { soon = true }.id("year")
+        NatalThemes(rec: rec, ready: ready, full: full, onLocked: { offer = natalOffer(ready) }, onWhy: { detail = $0 }, onTerms: { glossary = true })
+        NatalYearSection(y: ready.year, full: full, voice: voice) { offer = natalOffer(ready) }.id("year")
         if full {
             NatalBalance(r: r).id("balance")
             if let ew = ready.ew { NatalEastWest(e: ew) }
             NatalDeepSection(rec: rec, r: r) { detail = $0 }.id("deep")
         } else {
             PlusInvite(title: "Xem đầy đủ bản đồ sao", text: "Bản đầy đủ đọc thêm các mặt khác của bản đồ, cùng phần cho người muốn xem kỹ.",
-                       items: NatalUi.shared.offerItems(r: r, eastWest: ready.ew != nil, year: ready.year)) { soon = true }.id("invite")
+                       items: NatalUi.shared.offerItems(r: r, eastWest: ready.ew != nil, year: ready.year)) { offer = natalOffer(ready) }.id("invite")
         }
         let sc = NatalShareText.shared.card(rec: rec.kt, r: r)
         ShareImageButton(label: "Chia sẻ ảnh bản đồ", title: "Bản đồ sao", text: sc.share) { NatalShareCard(c: sc) }.id("share")
@@ -1417,7 +1419,7 @@ private struct NatalPairSection: View {
     @Binding var partnerId: String?
     let onAdd: () -> Void
     let onBack: () -> Void
-    let onLocked: () -> Void
+    let onLocked: (PaywallOffer) -> Void
     @ObservedObject private var pm = Premium.shared
     @StateObject private var box = NatalPairBox()
     @State private var kind: Int? = nil
@@ -1488,7 +1490,7 @@ private struct NatalPairSection: View {
         let d = ready.deep
         let full = pm.open(ready.premiumKey)
         ForEach(r.dropped, id: \.self) { NNote(text: $0) }
-        NSection(title: "Tóm lại")
+        NSection(title: "Tóm lại").keepPlus(ready.premiumKey, full)
         Text(r.summary).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).card()
         if let c = d.caution { NPairCaution(k: c) }
         if full {
@@ -1535,7 +1537,11 @@ private struct NatalPairSection: View {
         } else {
             PlusInvite(title: "Hợp đôi đầy đủ",
                        text: "Bản đầy đủ đọc các góc chiếu chặt nhất giữa hai bản đồ theo từng chiều: sao Kim với sao Hỏa, Mặt Trời với Mặt Trăng, sao Thổ, sao Mộc; Bắc Giao Điểm của mỗi người đặt vào bản đồ người kia, cùng cách ở cùng nhau cho êm.",
-                       items: ready.includes, action: onLocked)
+                       items: ready.includes) {
+                onLocked(PaywallOffer(title: "Hợp đôi đầy đủ",
+                                      body: "Bản đầy đủ đọc các góc chiếu chặt nhất giữa hai bản đồ theo từng chiều: sao Kim với sao Hỏa, Mặt Trời với Mặt Trăng, sao Thổ, sao Mộc; Bắc Giao Điểm của mỗi người đặt vào bản đồ người kia; chồng nhà khi có giờ sinh; mỗi người cần gì ở người kia, kèm việc làm được.",
+                                      includes: ready.includes, traditional: false))
+            }
         }
         let sc = NatalShareText.shared.pairCard(p: r)
         ShareImageButton(label: "Chia sẻ ảnh Hợp đôi", title: "Hợp đôi bản đồ sao", text: sc.share) { NatalPairShareCard(c: sc) }.id("pairshare")

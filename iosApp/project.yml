@@ -46,6 +46,9 @@ targets:
         buildPhase: resources
       - path: ../androidApp/src/main/res/raw/gq_result.mp3
         buildPhase: resources
+      # Sản phẩm App Store giả để thử mua trong Xcode (scheme LichAm, Run, StoreKit Configuration); không đóng vào app.
+      - path: LichAm.storekit
+        buildPhase: none
       # Ảnh Thầy Lão Đại: cùng tệp với Android.
       - path: ../androidApp/src/main/res/drawable-nodpi/laodai_avatar.webp
         buildPhase: resources
@@ -126,3 +129,14 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.rvn.licham.widget
         PRODUCT_NAME: LichAmWidget
         SKIP_INSTALL: YES
+# Scheme chạy app: dùng tệp LichAm.storekit để thử mua (Plus, mua lẻ) trong Xcode mà chưa cần App Store Connect.
+schemes:
+  LichAm:
+    build:
+      targets:
+        LichAm: all
+    run:
+      config: Debug
+      storeKitConfiguration: LichAm.storekit
+    archive:
+      config: Release

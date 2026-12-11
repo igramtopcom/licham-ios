@@ -85,7 +85,8 @@ struct MainTabView: View {
             if !bar.hidden { LATabBar(tab: $tab).environment(\.tone, tet ? .tet : .normal) }
         }
         .tint(LAColor.acc)
-        .onChange(of: scenePhase) { if $0 == .active { tet = MainTabView.tetNow() } }
+        .onChange(of: scenePhase) { if $0 == .active { tet = MainTabView.tetNow(); Store.shared.resume() } }
+        .task { Store.shared.start() }
         .onOpenURL { url in
             // Từ widget: licham://event/<id> mở chi tiết sự kiện, licham://today mở Trang chủ.
             if url.host == "event", let id = url.pathComponents.dropFirst().first { NotifyRoute.open(id: "ev:" + id, tool: nil) }

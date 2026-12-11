@@ -1,0 +1,134 @@
+{
+  "identifier" : "4C1A7D2E",
+  "nonRenewingSubscriptions" : [
+    {
+      "displayPrice" : "199000",
+      "familyShareable" : false,
+      "internalID" : "6739000002",
+      "localizations" : [
+        {
+          "description" : "Lịch Âm Plus một năm, hết năm tự dừng, không trừ thêm.",
+          "displayName" : "Plus 1 năm, không gia hạn",
+          "locale" : "vi"
+        }
+      ],
+      "productID" : "plus_nam_tra_truoc",
+      "referenceName" : "Plus năm trả trước",
+      "type" : "NonRenewingSubscription"
+    }
+  ],
+  "products" : [
+    {
+      "displayPrice" : "499000",
+      "familyShareable" : false,
+      "internalID" : "6739000003",
+      "localizations" : [
+        {
+          "description" : "Lịch Âm Plus trả một lần, dùng mãi.",
+          "displayName" : "Plus trọn đời",
+          "locale" : "vi"
+        }
+      ],
+      "productID" : "plus_tron_doi",
+      "referenceName" : "Plus trọn đời",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "79000",
+      "familyShareable" : false,
+      "internalID" : "6739000004",
+      "localizations" : [
+        {
+          "description" : "Mở Đặt tên cho con: cả danh sách gợi ý, phân tích mọi tên.",
+          "displayName" : "Đặt tên cho con",
+          "locale" : "vi"
+        }
+      ],
+      "productID" : "dat_ten_con",
+      "referenceName" : "Đặt tên cho con",
+      "type" : "NonConsumable"
+    },
+    {
+      "displayPrice" : "79000",
+      "familyShareable" : false,
+      "internalID" : "6739000005",
+      "localizations" : [
+        {
+          "description" : "Mở đầy đủ một lá số tử vi, xem mãi.",
+          "displayName" : "Mở một lá số",
+          "locale" : "vi"
+        }
+      ],
+      "productID" : "la_so_1",
+      "referenceName" : "Lá số mua lẻ",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "49000",
+      "familyShareable" : false,
+      "internalID" : "6739000006",
+      "localizations" : [
+        {
+          "description" : "Mở Chọn ngày cho một việc, mọi tuổi trong nhà, dùng mãi.",
+          "displayName" : "Chọn ngày một việc",
+          "locale" : "vi"
+        }
+      ],
+      "productID" : "chon_ngay_dai_su",
+      "referenceName" : "Chọn ngày đại sự",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "vi",
+    "_storefront" : "VNM",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "21600001",
+      "localizations" : [
+        {
+          "description" : "Phần đầy đủ của Lá số, Chọn ngày, Bản đồ sao, Thần số học, Đặt tên, Xem hướng.",
+          "displayName" : "Lịch Âm Plus",
+          "locale" : "vi"
+        }
+      ],
+      "name" : "Lịch Âm Plus",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "199000",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "6739000001",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Lịch Âm Plus, tự gia hạn mỗi năm.",
+              "displayName" : "Plus năm",
+              "locale" : "vi"
+            }
+          ],
+          "productID" : "plus_nam",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Plus năm",
+          "subscriptionGroupID" : "21600001",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

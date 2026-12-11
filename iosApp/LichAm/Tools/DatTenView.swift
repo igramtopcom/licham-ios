@@ -405,7 +405,7 @@ private struct DTHome: View {
     @ObservedObject private var premium = Premium.shared
     @ObservedObject private var family = FamilyStore.shared
     @Environment(\.dynamicTypeSize) private var dts
-    @State private var plusSoon = false
+    @State private var offer: PaywallOffer?
 
     var body: some View {
         let ui = DatTenUi.shared
@@ -468,12 +468,22 @@ private struct DTHome: View {
                 }
                 if store.saved.count >= 2 {
                     let open = premium.open("datten")
-                    ZTonal(text: "So sánh, gửi ông bà bình chọn") { if open { go("compare") } else { plusSoon = true } }.padding(.top, 8)
+                    ZTonal(text: "So sánh, gửi ông bà bình chọn") {
+                        if open { go("compare") } else {
+                            offer = .datten("So sánh tên đã lưu", "Đặt các tên đã lưu cạnh nhau theo nghĩa, hợp mệnh, chuỗi hành, âm điệu, độ phổ biến; làm thiệp có chữ Hán gửi ông bà bình chọn. Lượt xem đầy đủ miễn phí không mở phần này.",
+                                            ui.FULL_ONLY + ui.NAME_ITEMS)
+                        }
+                    }.padding(.top, 8)
                     dtSub(open ? "Đặt \(min(store.saved.count, Int(ui.MAX_COMPARE))) tên cạnh nhau theo từng tiêu chí, gửi cho ông bà chọn." : "Có ở bản đầy đủ Đặt tên cho con.").padding(.top, 4)
                 }
             }
         }
-        DTBornCard(open: premium.open("datten")) { if premium.open("datten") { go("battu") } else { plusSoon = true } }
+        DTBornCard(open: premium.open("datten")) {
+            if premium.open("datten") { go("battu") } else {
+                offer = .datten("Bát tự của bé", "Nhập ngày giờ sinh: app tính tứ trụ theo tiết khí, xét can ngày mạnh yếu và mùa sinh để chọn chữ hợp lá số của bé, nói rõ khi bát tự và mệnh khác nhau thì dung hòa thế nào. Lượt xem đầy đủ miễn phí không mở phần này.",
+                                DatTenUi.shared.FULL_ONLY + DatTenUi.shared.NAME_ITEMS)
+            }
+        }
         Button { go("guide") } label: {
             HStack {
                 Text("Cách đặt tên theo truyền thống").font(LAType.emphasis).foregroundColor(LAColor.ink)
@@ -483,7 +493,7 @@ private struct DTHome: View {
             .padding(.horizontal, 4).frame(minHeight: 56).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .unlockAlerts(.constant(nil), plusSoon: $plusSoon)
+        .paywall($offer)
     }
 
     private func big(_ t: String, _ s: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
@@ -703,7 +713,7 @@ private struct DTResults: View {
     @ObservedObject private var premium = Premium.shared
     @State private var sib1 = DTStore.shared.siblings.first ?? ""
     @State private var sib2 = DTStore.shared.siblings.dropFirst().first ?? ""
-    @State private var plusSoon = false
+    @State private var offer: PaywallOffer?
 
     var body: some View {
         let D = DatTenUi.shared
@@ -775,11 +785,14 @@ private struct DTResults: View {
             if !all && list.count > Int(D.FREE_NAMES) {
                 PlusInvite(title: "Xem cả danh sách gợi ý", text: "Chỉ có ở bản đầy đủ: thêm \(D.aboutCount(n: Int32(list.count) - D.FREE_NAMES)) tên hợp mệnh của bé.", button: "Xem cả danh sách",
                            items: ["Cả danh sách: \(D.aboutCount(n: Int32(list.count))) tên gợi ý", "Lọc theo gu nhà mình: hiện đại hay truyền thống, tránh tên đại trà", "Hợp bộ tên với anh chị của bé", "Phân tích mọi tên"],
-                           note: premium.trialLeft(.datten) > 0 && !premium.isPlus ? D.trialListNote(left: Int32(premium.trialLeft(.datten))) : nil) { plusSoon = true }
+                           note: premium.trialLeft(.datten) > 0 && !premium.isPlus ? D.trialListNote(left: Int32(premium.trialLeft(.datten))) : nil) {
+                    offer = .datten("Cả danh sách tên gợi ý", "Chỉ có ở bản đầy đủ; lượt xem đầy đủ miễn phí không mở danh sách.",
+                                    ["Cả danh sách: \(D.aboutCount(n: Int32(list.count))) tên gợi ý"] + D.FULL_ONLY.filter { !$0.hasPrefix("Cả danh sách") } + D.NAME_ITEMS)
+                }
             }
             // Đổi bộ lọc thì về trang đầu; quay lại từ chi tiết một tên thì giữ trang đang xem.
             let pageKey = "\(baseKey)|\(ui.wishF)|\(ui.style)|\(ui.pop)|\(ui.noMid)|\(ui.parentsOk)|\(store.siblings)"
-            Color.clear.frame(height: 0).unlockAlerts(.constant(nil), plusSoon: $plusSoon)
+            Color.clear.frame(height: 0).paywall($offer)
                 .onAppear { resetPage(pageKey) }
                 .onChange(of: pageKey) { resetPage($0) }
         }
@@ -989,7 +1002,7 @@ private struct DTAnalysis: View {
     @ObservedObject private var store = DTStore.shared
     @ObservedObject private var premium = Premium.shared
     @State private var ask: UnlockAsk?
-    @State private var plusSoon = false
+    @State private var offer: PaywallOffer?
     @State private var parentsOpen = false
     @State private var editing: String?
     @State private var yearText = ""
@@ -1125,11 +1138,13 @@ private struct DTAnalysis: View {
             }
         } else if D.canInvite(engine: engine, a: a) {
             PlusInvite(title: "Phân tích đầy đủ tên \(a.display)", text: D.TRIAL_SCOPE, items: D.NAME_ITEMS, note: premium.trialNote(.datten)) {
-                if premium.canTry(item, .datten) { ask = UnlockAsk(trial: .datten, item: item, what: "tên \(a.display)") } else { plusSoon = true }
+                unlock(.datten("Phân tích đầy đủ tên \(a.display)", D.TRIAL_SCOPE, D.NAME_ITEMS + D.FULL_ONLY), trial: .datten, item: item, what: "tên \(a.display)",
+                       ask: &ask, offer: &offer)
             }
         }
         Color.clear.frame(height: 0)
-            .unlockAlerts($ask, plusSoon: $plusSoon)
+            .unlockAlerts($ask, offer: $offer)
+            .keepPlus(item, full && !D.nothingToLock(a: a))
             .alert("Năm sinh của \(editing == "bo" ? "bố" : "mẹ")", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
                 TextField("Năm sinh âm lịch, ví dụ 1992", text: $yearText).keyboardType(.numberPad)
                 Button("Lưu") {

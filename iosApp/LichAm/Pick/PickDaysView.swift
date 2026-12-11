@@ -21,7 +21,10 @@ struct PickDaysView: View {
     @State private var showDetail = false
     @State private var expanded: Set<String> = []
     @State private var avoidOpen = false
-    @State private var plusOpen = false
+    @State private var offer: PaywallOffer?
+    @State private var ask: UnlockAsk?
+    @State private var creditAsk: CreditAsk?
+    @ObservedObject private var premium = Premium.shared
     /// Kiểm tra một ngày tự chọn; ngày thi đã định (Thi cử, tối đa 3, lưu trên máy); giới tính xem sao hạn.
     @State private var checking = false
     @State private var infoOpen = false
@@ -64,7 +67,8 @@ struct PickDaysView: View {
 
     private var today: Int32 { AppZone.todayJd() }
     private var wedding: Bool { purpose.code == "CUOI_HOI" || purpose.code == "DINH_HON" }
-    private var full: Bool { profile.full }
+    /// Phần đầy đủ của việc này: Plus, đã mua lẻ hoặc đã mở bằng lượt miễn phí (Items.pick Android: việc cưới, việc làm nhà chung một khóa).
+    private var full: Bool { profile.full || premium.open(PItem.pick(purpose.code)) }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -211,7 +215,15 @@ struct PickDaysView: View {
         .sheet(item: $asking) { a in
             YearPickerSheet(title: a.title, note: a.note, year: a.current ?? 1990) { y in set(a, y) }
         }
-        .sheet(isPresented: $plusOpen) { PlusSoonSheet() }
+        .unlockAlerts($ask, offer: $offer)
+        // Đang có Plus và xem mốc xa (phần đầy đủ): giữ việc này, hết Plus vẫn xem được (SPEC-033 §3).
+        .keepPlus(PItem.pick(purpose.code), premium.plusAlive && purpose.code != "SANG_CAT" && Picks.shared.paidRange(code: range))
+        .alert("Dùng lượt chọn ngày đã mua?", isPresented: Binding(get: { creditAsk != nil }, set: { if !$0 { creditAsk = nil } }), presenting: creditAsk) { c in
+            Button("Để sau", role: .cancel) {}
+            Button("Dùng lượt") { if premium.useCredit(StoreID.pick, c.item) { c.then() } }
+        } message: { c in
+            Text("Mở \(c.what) bằng một lượt đã mua, dùng mãi cho mọi tuổi trong nhà. Bạn còn \(premium.credit(StoreID.pick)) lượt.")
+        }
         .sheet(isPresented: Binding(get: { kimLau != nil }, set: { if !$0 { kimLau = nil } })) {
             if let k = kimLau { KimLauSheet(k: k) }
         }
@@ -620,7 +632,7 @@ struct PickDaysView: View {
             }
             .id("slip")
         }
-        if let t = page.inviteTitle, let b = page.inviteBody { PlusInviteCard(title: t, text: b) { plusOpen = true } }
+        if let t = page.inviteTitle, let b = page.inviteBody { PlusInviteCard(title: t, text: b) { lockedTap(page) } }
         Button { infoOpen = true } label: {
             (Text(page.foot + " ") + Text("Cách tính ›").font(LAType.labelStrong).foregroundColor(LAColor.acc))
                 .font(LAType.label).foregroundColor(LAColor.ink3).multilineTextAlignment(.leading)
@@ -722,6 +734,50 @@ struct PickDaysView: View {
         showDetail = true
     }
 
+    /// Bấm mục khóa: còn lượt xem đầy đủ miễn phí thì hỏi rồi mở ngay đúng mục vừa bấm ([then]); không thì màn trả phí.
+    private func lockedTap(_ page: PickPage, then: @escaping () -> Void = {}) {
+        let code = purpose.code
+        let name = code == "CUNG_SAO_GIAI_HAN" ? "Cúng sao" : PurposeCatalog.shared.label(p: purpose)
+        let wed = code == "CUOI_HOI" || code == "DINH_HON"
+        let house = code == "DONG_THO" || code == "NHAP_TRACH" || code == "YEM_TRAN"
+        let viec = name.hasPrefix("Việc") ? name.lowercased() : "việc \(name)"
+        let locked = page.spans.filter { $0.locked }.map { $0.label.replacingOccurrences(of: " tới", with: "") }
+        var inc: [String] = []
+        if !locked.isEmpty { inc.append("Mốc " + locked.joined(separator: ", ")) }
+        if let pl = plan, PickPages.shared.monthsOffered(p: pl) { inc.append("Chọn tháng bất kỳ") }
+        if wed { inc.append("Các ngày tốt trong năm Kim Lâu, cả khung sau Đông Chí") }
+        if code == "CUOI_HOI" {
+            inc.append("Chọn xong ngày cưới: gợi ý ngày ăn hỏi, lại mặt hợp tuổi hai người")
+            inc.append("Lịch giờ ngày cưới: giờ nhà trai đi, đón dâu, cô dâu vào cửa, hướng xuất hành")
+        }
+        if code == "DONG_THO" || code == "NHAP_TRACH" {
+            inc.append("Năm phạm: tuổi hợp để mượn, các bước mượn tuổi theo tuổi gia chủ")
+            inc.append("Mượn tuổi tự động: chọn người đứng lễ, app lọc lại ngày giờ theo tuổi người đó")
+        }
+        if house { inc.append("Mở một lần dùng cho cả động thổ, nhập trạch, trấn trạch") }
+        if code == "DONG_THO" { inc.append("Lịch giờ ngày động thổ: giờ khấn, hướng khởi công, người đứng lễ") }
+        if code == "NHAP_TRACH" { inc.append("Lịch giờ ngày nhập trạch: giờ vào nhà, ai vào trước, mang gì") }
+        inc.append("So 2–5 ngày dự định; phiếu ngày gửi Zalo, in được")
+        let head = page.inviteTitle ?? "Xem trước 3 tháng"
+        let o = PaywallOffer(
+            title: head + (wed ? " cho trọn việc cưới" : house ? " cho trọn việc làm nhà" : " cho \(viec)"),
+            body: wed ? "Một lần mở dùng cho cả dạm ngõ, ăn hỏi và cưới. Biết sớm các ngày tốt để kịp sắp xếp, đặt chỗ."
+                : house ? "Một lần mở dùng cho cả động thổ, nhập trạch và trấn trạch. Biết sớm các ngày tốt để kịp sắp xếp thợ, dọn nhà."
+                : "Biết sớm các ngày tốt cho \(viec.lowercased()) để kịp sắp xếp, đặt chỗ.",
+            includes: inc, single: StoreID.pick,
+            singleLabel: wed ? "Mở trọn việc cưới" : house ? "Mở trọn việc làm nhà" : "Mở việc \(name)",
+            singleNote: "Trả một lần, dùng mãi, mọi tuổi trong nhà", target: PItem.pick(code),
+            what: wed ? "trọn việc cưới (dạm ngõ, ăn hỏi, cưới)" : house ? "trọn việc làm nhà (động thổ, nhập trạch, trấn trạch)" : "việc \(name)")
+        let askWhat = wed ? "trọn việc cưới (dạm ngõ, ăn hỏi và cưới tính chung một việc)"
+            : house ? "trọn việc làm nhà (động thổ, nhập trạch và trấn trạch tính chung một việc)" : "việc \(name)"
+        // Còn lượt mở Chọn ngày đã mua: hỏi dùng cho việc này.
+        if premium.credit(StoreID.pick) > 0, !premium.isPlus {
+            creditAsk = CreditAsk(item: PItem.pick(code), what: askWhat, then: then)
+            return
+        }
+        unlock(o, trial: .pick, item: PItem.pick(code), what: askWhat, ask: &ask, offer: &offer, onOpened: then)
+    }
+
     @ViewBuilder private func spanBar(_ page: PickPage) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Khoảng xem").font(LAType.labelStrong).foregroundColor(LAColor.ink2).padding(.horizontal, 4)
@@ -730,7 +786,7 @@ struct PickDaysView: View {
                     ForEach(page.spans, id: \.code) { s in
                         let on = s.code == page.span
                         Button {
-                            if s.locked { plusOpen = true } else { range = s.code; expanded = []; avoidOpen = false }
+                            if s.locked { lockedTap(page) { range = s.code; expanded = []; avoidOpen = false } } else { range = s.code; expanded = []; avoidOpen = false }
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 4) {
@@ -774,7 +830,7 @@ struct PickDaysView: View {
                         .accessibilityLabel("Bỏ chọn tháng")
                     }
                 } else {
-                    Button { if full { monthOpen = true } else { plusOpen = true } } label: {
+                    Button { if full { monthOpen = true } else { lockedTap(page) { monthOpen = true } } } label: {
                         HStack(spacing: 6) {
                             Image(systemName: full ? "calendar" : "lock.fill").font(.system(size: 13, weight: .semibold))
                             Text("Chọn tháng bất kỳ").font(LAType.secondaryStrong)
@@ -1106,25 +1162,11 @@ struct PlusInviteCard: View {
     }
 }
 
-/// Chỗ của màn mua phần đầy đủ (SPEC-033) tới khi app iPhone có StoreKit.
-struct PlusSoonSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Phần đầy đủ").font(LAType.title).foregroundColor(LAColor.ink)
-            Text("Mốc xem xa hơn 1 tháng và chọn tháng bất kỳ thuộc phần đầy đủ. Bản iPhone đang hoàn thiện cách mua; 7 ngày và 1 tháng tới vẫn xem được miễn phí, việc tang và thờ cúng miễn phí trọn vẹn.")
-                .font(LAType.secondary).foregroundColor(LAColor.ink2)
-            Button { dismiss() } label: {
-                Text("Đã hiểu").font(LAType.secondaryStrong).foregroundColor(.white)
-                    .frame(maxWidth: .infinity, minHeight: 48).background(Capsule().fill(LAColor.accFill))
-            }
-            .buttonStyle(.plain)
-            Spacer(minLength: 0)
-        }
-        .padding(20)
-        .background(LAColor.bg.ignoresSafeArea())
-        .presentationDetents([.medium])
-    }
+/// Hỏi dùng một lượt Chọn ngày đã mua cho [item].
+struct CreditAsk {
+    let item: String
+    let what: String
+    let then: () -> Void
 }
 
 // MARK: - Chọn năm sinh

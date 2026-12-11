@@ -20,6 +20,7 @@ echo "Trình giả lập: $DEV"
 xcodebuild -project LichAm.xcodeproj -scheme LichAm -configuration Debug \
   -destination "id=$DEV" -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build > build/xcodebuild.log 2>&1   || { grep -E "error:|error -|: fatal|BUILD FAILED" -A2 build/xcodebuild.log | head -80; exit 1; }
 grep -E "warning: .*\.swift" build/xcodebuild.log | sort -u | head -30 || true
+ONLY="${ONLY:-p[le]*}"
 
 APP=build/dd/Build/Products/Debug-iphonesimulator/LichAm.app
 xcrun simctl boot "$DEV" || true
@@ -376,3 +377,6 @@ xshot personal-widget light large 2026-12-09 10 -qa_tab 3 -qa_profile widget
 xshot personal-year light large 2026-12-09 10 -qa_tab 3 -qa_birth 1990 -qa_gender m -qa_profile year
 xshot personal-yearcard light large 2026-12-09 10 -qa_tab 3 -qa_birth 1990 -qa_gender m
 xshot personal-member light large 2026-12-09 10 -qa_tab 3 -qa_profile member
+xshot plus-paywall light large 2026-12-11 10 -qa_tab 3 -qa_paywall general
+xshot plus-paywall-dark dark extra-extra-extra-large 2026-12-11 10 -qa_tab 3 -qa_paywall general
+xshot plus-thanks light large 2026-12-11 10 -qa_tab 3 -qa_paywall general -qa_thanks plus_nam

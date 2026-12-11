@@ -93,7 +93,7 @@ struct HuongView: View {
     @State private var info = false
     @State private var cell: Int32?
     @State private var ask: UnlockAsk?
-    @State private var plusSoon = false
+    @State private var offer: PaywallOffer?
     @State private var started = false
     /// Chế độ cả nhà: "setup" (ai sống cùng, chủ nhà, người nấu), "result" (gợi ý từng việc); nil là xem một người.
     @State private var fam: String? = UserDefaults.standard.string(forKey: "qa_huong_fam")
@@ -118,7 +118,11 @@ struct HuongView: View {
                             prefs.family = f; sel = nil; cookSel = nil; fam = "result"
                         }
                     } else if fam == "result" {
-                        HuongFamilyResult(v: famView(ppl), missing: missing, house: prefs.house, onSetup: { fam = "setup" }, onPlus: { plusSoon = true }) { row in
+                        HuongFamilyResult(v: famView(ppl), missing: missing, house: prefs.house, onSetup: { fam = "setup" }, onPlus: {
+                            let inc = ["Miệng bếp theo tuổi người nấu chính", "Giường từng người, giường chung có hướng dung hòa", "Bàn làm việc, bàn học của từng người"]
+                            offer = PaywallOffer(title: "Kế hoạch hướng cho cả nhà", body: "Mỗi việc trong nhà xem theo đúng người dùng việc đó; giường chung chọn hướng dung hòa cho hai người.",
+                                                 includes: inc + ["Hướng giường, bếp, bàn làm việc khi xem từng người"])
+                        }) { row in
                             // Dòng bếp mở theo người nấu nhưng người xem chính vẫn là chủ nhà.
                             if row.room == .bep { cookSel = row.open.id; sel = famView(ppl).host?.id ?? row.open.id } else { sel = row.open.id }
                             room = row.room; cell = nil; form = false; fam = nil
@@ -149,7 +153,7 @@ struct HuongView: View {
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { start(ppl) }
         .sheet(isPresented: $info) { InfoSheet() }
-        .unlockAlerts($ask, plusSoon: $plusSoon)
+        .unlockAlerts($ask, offer: $offer)
     }
 
     private func famView(_ ppl: [HPerson]) -> FamilyView {
@@ -246,7 +250,10 @@ struct HuongView: View {
                 FixCard(p: p, startOpen: house.map { !HuongModelKt.star(p: p, d: $0.dir).good } ?? false)
                 HousePlanCard(host: owner, people: famView.live, cook: cook, house: house) { r in
                     let it = Premium.item(.huong, r.name)
-                    if premium.canTry(it, .huong) { ask = UnlockAsk(trial: .huong, item: it, what: "hướng \(ui.noun(r: r))") } else { plusSoon = true }
+                    let noun = ui.noun(r: r)
+                    let o = PaywallOffer(title: "Hướng \(noun) hợp tuổi", body: "Xem \(noun) đặt ở đâu trong nhà là hợp, hướng nào tốt nhất theo tuổi người dùng, cách hóa giải nhẹ.",
+                                         includes: ["Ô đặt \(noun) trong sơ đồ nhà: hợp hay chưa, nên dời về ô nào", "Hướng \(noun) tốt nhất theo tuổi, kê sát tường nào", "Cách hóa giải nhẹ khi chưa đổi được chỗ"])
+                    unlock(o, trial: .huong, item: it, what: "hướng \(noun)", ask: &ask, offer: &offer)
                 }
                 .qaAnchor("plan")
                 let others = ppl.filter { $0.id != p.id && !p.quick }
@@ -269,8 +276,10 @@ struct HuongView: View {
                 PickDayRow(text: room == .bep ? "Chọn ngày sửa bếp" : "Chọn ngày kê giường", sub: "Ngày, giờ tốt theo \(q.tuoi)", code: room == .bep ? "DAT_BEP" : "KE_GIUONG")
             }
             PlusInvite(title: ui.inviteTitle(r: room), text: ui.inviteBody(p: q, r: room), items: ui.fullItems(r: room), note: premium.trialNote(.huong)) {
-                if premium.canTry(item, .huong) { ask = UnlockAsk(trial: .huong, item: item, what: "hướng \(ui.noun(r: room))") }
-                else { plusSoon = true }
+                let o = PaywallOffer(title: ui.inviteTitle(r: room),
+                                     body: "Xem hướng \(ui.noun(r: room)) tốt nhất theo tuổi từng người trong nhà và cách đặt cụ thể. Lịch Âm Plus mở thêm các việc còn lại và kế hoạch hướng cho cả nhà.",
+                                     includes: ui.fullItems(r: room))
+                unlock(o, trial: .huong, item: item, what: "hướng \(ui.noun(r: room))", ask: &ask, offer: &offer)
             }
         }
         NavigationLink(value: "laban:match:\(q.year):\(q.male ? "m" : "f"):\(q.quick ? "" : q.name)") {

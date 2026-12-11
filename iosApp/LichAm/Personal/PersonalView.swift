@@ -25,6 +25,10 @@ struct PersonalView: View {
     @State private var widgetHelp = UserDefaults.standard.string(forKey: "qa_profile") == "widget"
     @State private var yearInfo = UserDefaults.standard.string(forKey: "qa_profile") == "year"
     @ObservedObject private var family = FamilyStore.shared
+    @ObservedObject private var pm = Premium.shared
+    @ObservedObject private var store = Store.shared
+    @State private var plusOffer: PaywallOffer? = UserDefaults.standard.string(forKey: "qa_paywall") == "general" ? .general : nil
+    @State private var restoreNote: String?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -117,6 +121,23 @@ struct PersonalView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    // Lịch Âm Plus đứng cuối phần miễn phí (sau Dữ liệu), không chen giữa các mục cài đặt (PlusSection Android).
+                    group("Lịch Âm Plus") {
+                        let alive = pm.plus != nil && pm.plusAlive
+                        row("sparkles", alive ? pm.plus!.label : "Xem các gói", sub: plusStatusText(pm)) { if !alive { plusOffer = .general } }
+                        if let o = ownedLine {
+                            Divider().overlay(LAColor.line2)
+                            rowLabel("checkmark", "Đã mua", sub: o, chevron: false)
+                        }
+                        Divider().overlay(LAColor.line2)
+                        row("arrow.clockwise", store.restoring ? "Đang kiểm tra…" : "Lấy lại gói đã mua", sub: "Khi cài lại app hoặc đổi máy, cùng Apple ID") {
+                            Task { await store.restore(); restoreNote = store.message; store.message = nil }
+                        }
+                        if pm.plus?.forever == false && alive {
+                            Divider().overlay(LAColor.line2)
+                            row("pin", "Quản lý gói", sub: "Gia hạn, hủy gói trong App Store") { openManageSubscriptions() }
+                        }
+                    }
                     group("Lịch Âm") {
                         ShareLink(item: "Lịch Âm: xem ngày âm, ngày tốt, nhắc giỗ.") { rowLabel("square.and.arrow.up", "Chia sẻ cho người thân") }
                             .buttonStyle(.plain)
@@ -148,6 +169,10 @@ struct PersonalView: View {
         }
         .sheet(isPresented: $editing) { EditProfileSheet() }
         .sheet(isPresented: $privacy) { PrivacySheet() }
+        .paywall($plusOffer)
+        .alert("Lịch Âm Plus", isPresented: Binding(get: { restoreNote != nil }, set: { if !$0 { restoreNote = nil } })) {
+            Button("Đã hiểu", role: .cancel) {}
+        } message: { Text(restoreNote ?? "") }
         .sheet(isPresented: $addingMember) { MemberSheet(initial: nil) }
         .sheet(isPresented: $memoryOpen) { ThayMemorySheet().presentationDetents([.medium, .large]) }
         .sheet(isPresented: $bookOpen) { ThayBookView() }
@@ -247,6 +272,19 @@ struct PersonalView: View {
         }
         .padding(.vertical, 8).frame(minHeight: 52)
         .contentShape(Rectangle())
+    }
+
+    /// Món lẻ đã mua / đã giữ: "2 lá số · Chọn ngày 1 việc · Đặt tên cho con · còn 1 lượt mở lá số".
+    private var ownedLine: String? {
+        var parts: [String] = []
+        let laso = pm.items.filter { $0.hasPrefix("laso:") }.count
+        let pick = pm.items.filter { $0.hasPrefix("pick.") }.count
+        if laso > 0 { parts.append("\(laso) lá số") }
+        if pick > 0 { parts.append("Chọn ngày \(pick) việc") }
+        if pm.owns(PItem.datten) { parts.append("Đặt tên cho con") }
+        if pm.credit(StoreID.laso) > 0 { parts.append("còn \(pm.credit(StoreID.laso)) lượt mở lá số") }
+        if pm.credit(StoreID.pick) > 0 { parts.append("còn \(pm.credit(StoreID.pick)) lượt chọn ngày") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func row(_ ic: String, _ title: String, sub: String? = nil, value: String? = nil, ink: Color = LAColor.acc, action: @escaping () -> Void) -> some View {
@@ -464,13 +502,14 @@ struct EditProfileSheet: View {
 
 // MARK: - Quyền riêng tư
 
-private struct PrivacySheet: View {
+struct PrivacySheet: View {
     @Environment(\.dismiss) private var dismiss
     private let paras: [(String, String)] = [
         ("Lưu trên máy bạn", "Hồ sơ, sự kiện, văn khấn đã ghim và thông tin điền trong bài đều nằm trên iPhone này. Lịch Âm không có tài khoản, không thu thập danh bạ, vị trí."),
         ("Số liệu dùng app", "Bản iPhone hiện chưa gửi số liệu dùng app hay báo lỗi đi đâu. Khi có, mục này sẽ ghi rõ gửi gì."),
         ("Sao lưu iCloud", "Nếu iPhone bật Sao lưu iCloud, dữ liệu Lịch Âm được sao lưu cùng máy vào iCloud của bạn, do Apple mã hóa."),
         ("Thông báo", "Nhắc ngày lễ, ngày giỗ được đặt ngay trên máy, không qua máy chủ."),
+        ("Mua trong app", "Thanh toán do Apple xử lý qua App Store. Lịch Âm chỉ nhận giao dịch đã mua, không thấy thẻ hay cách trả tiền của bạn."),
     ]
     var body: some View {
         NavigationStack {
