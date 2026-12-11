@@ -78,6 +78,9 @@ final class Store: ObservableObject {
     private var asked = false
     private var updates: Task<Void, Never>?
     private var pendingTarget: [String: String] = [:]
+    /// Mục đã mở theo mã giao dịch: app đọc lại quyền lúc bảng mua đóng (resume) có thể xử lý giao dịch trước bước mua,
+    /// màn cảm ơn của bước mua vẫn nói đúng mục vừa mở.
+    private var opened: [UInt64: String] = [:]
     private let d = UserDefaults.standard
 
     private init() {
@@ -275,8 +278,12 @@ final class Store: ObservableObject {
             let (kind, n) = credit
             // Cộng lượt trước, kết thúc sau: lỗi giữa chừng không làm mất tiền của người dùng.
             Premium.shared.addCredit(kind, order: String(t.id), count: n)
-            let target = pendingTarget.removeValue(forKey: id)
-            if let target { Premium.shared.useCredit(kind, target) }
+            var target = opened[t.id]
+            if target == nil, let p = pendingTarget.removeValue(forKey: id) {
+                Premium.shared.useCredit(kind, p)
+                opened[t.id] = p
+                target = p
+            }
             thanks = StoreThanks(product: id, plus: nil, target: target, count: n)
         }
         await t.finish()

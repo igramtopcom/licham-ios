@@ -210,6 +210,11 @@ final class Premium: ObservableObject {
         return true
     }
 
+    /// Số lần còn được chuyển khóa lá số đã mua [item] (sửa ngày sinh, giới tính).
+    func rebindsLeft(_ item: String) -> Int {
+        max(0, Self.lasoRebinds - (((d.dictionary(forKey: "premium.rebinds") as? [String: Int]) ?? [:])[item] ?? 0))
+    }
+
     /// Mã tài khoản ngẫu nhiên của máy (cùng mã gửi Worker Thầy, x-licham-account): đi kèm giao dịch App Store (appAccountToken).
     var accountUUID: UUID {
         var hex = d.string(forKey: "thay.account") ?? ""

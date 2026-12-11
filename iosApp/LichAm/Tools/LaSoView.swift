@@ -550,6 +550,11 @@ private struct LSInput: View {
                                 toVn: place.hasPrefix("abroad:") && toVn ? true : nil, addr: addr == "AUTO" ? nil : addr))
             }
             .opacity(ready ? 1 : 0.45)
+            // Lá số đã mua mà sửa ngày sinh, giới tính: quyền chuyển theo (tối đa 2 lần); hết lượt thì báo trước khi lưu (LaSoFlow Android).
+            if let old = rec?.item, Premium.shared.owns(old), PItem.laso(y, m, d, male: male) != old, Premium.shared.rebindsLeft(old) <= 0 {
+                Text("Lá số đã mua được đổi ngày sinh tối đa \(Premium.lasoRebinds) lần. Lần này cần mở lại.")
+                    .font(LAType.label).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+            }
             if !ready {
                 Text(name.trimmingCharacters(in: .whitespaces).isEmpty ? "Nhập họ tên để lập lá số." : "Chọn giờ sinh, hoặc Chưa rõ giờ sinh.")
                     .font(LAType.label).foregroundColor(LAColor.ink2).padding(.horizontal, 4)
