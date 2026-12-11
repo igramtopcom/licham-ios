@@ -2249,7 +2249,7 @@ final class LSLegacy: ObservableObject {
         started = true
         // CI: qa_ls_legacy=1 dùng bài mẫu cho lá "seed" (Nguyễn Văn An, 15/4/1990, giờ Thìn).
         if UserDefaults.standard.string(forKey: "qa_ls_legacy") == "1" {
-            let item = #"{"ho_ten":"Nguyễn Văn An","gioi_tinh":"Nam","ngay_sinh":"1990-04-15T00:00:00.000","gio_sinh":"Thìn (7h-9h)","created_at":"2026-04-20T10:00:00.000","interpretation_data":{"raw_content":"# Tổng quan lá số\nNgười tuổi Canh Ngọ, **Mệnh Lộ Bàng Thổ**.\n- Tính tình thẳng thắn, chịu khó.\n- Trung vận khá, hậu vận an nhàn."},"data":{"input_summary":{"ho_ten":"Nguyễn Văn An","gioi_tinh":"Nam","duong_lich_str":"15/04/1990","am_lich_str":"21/03/1990","nam_xem":"2026"}}}"#
+            let item = ##"{"ho_ten":"Nguyễn Văn An","gioi_tinh":"Nam","ngay_sinh":"1990-04-15T00:00:00.000","gio_sinh":"Thìn (7h-9h)","created_at":"2026-04-20T10:00:00.000","interpretation_data":{"raw_content":"# Tổng quan lá số\nNgười tuổi Canh Ngọ, **Mệnh Lộ Bàng Thổ**.\n- Tính tình thẳng thắn, chịu khó.\n- Trung vận khá, hậu vận an nhàn."},"data":{"input_summary":{"ho_ten":"Nguyễn Văn An","gioi_tinh":"Nam","duong_lich_str":"15/04/1990","am_lich_str":"21/03/1990","nam_xem":"2026"}}}"##
             let cache = #"{"nguyễn văn an|nam|15/04/1990|21/03/1990|2026_MỆNH":"Cung Mệnh có **Tử Vi** tọa thủ.","nguyễn văn an|nam|15/04/1990|21/03/1990|2026_QUAN LỘC":"Công việc ổn định."}"#
             let m = LegacyIos.shared.readings(getStorageRaw: "{\"laso_list\":[\(item)]}", interpCacheRaw: cache)
             map = m["legacy0"].map { ["seed": $0] } ?? [:]
