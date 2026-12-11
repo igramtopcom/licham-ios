@@ -1171,11 +1171,16 @@ private struct NatalDetailSheet: View {
 }
 
 private struct NatalGlossary: View {
+    /// Kho lời có thể chưa đọc xong khi mở bảng (bấm sớm, hoặc mở thẳng): terms() đọc kho chưa nạp sẽ dừng app.
+    @ObservedObject private var loader = NatalLoader.shared
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Thuật ngữ").font(LAType.title).foregroundColor(LAColor.ink).accessibilityAddTraits(.isHeader)
-                ForEach(Array(NatalUi.shared.terms().enumerated()), id: \.offset) { _, t in
+                if !loader.ready {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+                }
+                ForEach(Array((loader.ready ? NatalUi.shared.terms() : []).enumerated()), id: \.offset) { _, t in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(t[0]).font(LAType.secondaryStrong).foregroundColor(LAColor.ink)
                         Text(t[1]).font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
@@ -1188,6 +1193,7 @@ private struct NatalGlossary: View {
         }
         .background(LAColor.paper.ignoresSafeArea())
         .presentationDetents([.large])
+        .onAppear { loader.load() }
     }
 }
 

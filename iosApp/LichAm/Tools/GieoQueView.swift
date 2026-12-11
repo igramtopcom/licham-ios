@@ -56,9 +56,11 @@ final class GQStore {
     }
     /// CI (qa_garden N): coi như đã tưới N ngày liền trước hôm nay, đã gặp vài quẻ.
     func qaPrefill(_ today: Int32, _ n: Int) {
-        let ds = (0..<n).map { today - Int32(n) + Int32($0) }
-        d.set(ds.map(String.init).joined(separator: ","), forKey: "gq.days")
-        d.set("1,2,11,12,29,30,63,64", forKey: "gq.met")
+        // Chỉ ghi khi khác: init chạy lại mỗi lần SwiftUI dựng, ghi UserDefaults làm dựng lại, thành vòng lặp treo màn trắng.
+        let ds = (0..<n).map { today - Int32(n) + Int32($0) }.map(String.init).joined(separator: ",")
+        if d.string(forKey: "gq.days") != ds { d.set(ds, forKey: "gq.days") }
+        let met = "1,2,11,12,29,30,63,64"
+        if d.string(forKey: "gq.met") != met { d.set(met, forKey: "gq.met") }
     }
 
     var topic: Int { get { d.integer(forKey: "gq.topic") } set { d.set(newValue, forKey: "gq.topic") } }
