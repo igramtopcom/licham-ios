@@ -78,6 +78,7 @@ final class Premium: ObservableObject {
     @Published private(set) var plusAutoRenew: Bool
 
     private init() {
+        let d = UserDefaults.standard
         if d.string(forKey: "qa_plus") == "reset" {
             ["premium.kept", "premium.items", "premium.credits", "premium.orders", "premium.plus", "premium.plusUntil", "premium.autoRenew", "premium.rebinds"]
                 .forEach { d.removeObject(forKey: $0) }
