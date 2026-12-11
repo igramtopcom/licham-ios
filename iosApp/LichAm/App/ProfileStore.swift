@@ -38,6 +38,6 @@ final class ProfileStore: ObservableObject {
         return nil
     }
 
-    /// Phần đầy đủ (Plus, mua lẻ): StoreKit làm ở đợt sau; tới khi đó chỉ mở khi CI đặt qa_full.
+    /// Cờ CI qa_full: mở mọi phần đầy đủ để chụp màn. Quyền thật (Plus, mua lẻ) ở Premium.
     var full: Bool { d.bool(forKey: "qa_full") }
 }

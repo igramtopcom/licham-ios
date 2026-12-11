@@ -22,6 +22,8 @@ xcodebuild -project LichAm.xcodeproj -scheme LichAm -configuration Debug \
 grep -E "warning: .*\.swift" build/xcodebuild.log | sort -u | head -30 || true
 
 APP=build/dd/Build/Products/Debug-iphonesimulator/LichAm.app
+# Khai báo quyền riêng tư App Store đòi: phải có trong app và widget.
+for f in "$APP/PrivacyInfo.xcprivacy" "$APP/PlugIns/LichAmWidget.appex/PrivacyInfo.xcprivacy" "$APP/AppIcon60x60@2x.png"; do [ -f "$f" ] && echo "CÓ $f" || echo "THIẾU $f"; done
 xcrun simctl boot "$DEV" || true
 xcrun simctl bootstatus "$DEV" -b
 xcrun simctl install "$DEV" "$APP"

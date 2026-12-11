@@ -76,7 +76,9 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
-        # Màn chờ: chưa có danh mục ảnh (thêm cùng biểu tượng app ở đợt 8).
+        # Chia sẻ ảnh (phiếu chọn ngày, lá số): bảng chia sẻ có "Lưu hình ảnh"; thiếu câu này iOS đóng app khi bấm.
+        NSPhotoLibraryAddUsageDescription: Lịch Âm lưu ảnh phiếu chọn ngày, lá số bạn chọn vào Ảnh.
+        # Màn chờ: nền trống theo màu hệ thống.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIAppFonts:
@@ -91,6 +93,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.rvn.licham
         PRODUCT_NAME: LichAm
+        # Biểu tượng app: trăng rằm trên nền xanh, vẽ từ ic_launcher_foreground.xml Android (tools/ios/make-app-icon.py).
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   # Widget Tờ lịch hôm nay (WidgetKit): tính bằng lõi LichAmCore ngay trong widget; sự kiện của bạn đọc qua App Group.
   LichAmWidget:
     type: app-extension

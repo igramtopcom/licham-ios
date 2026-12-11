@@ -274,6 +274,78 @@ object LegacyIos {
         return out
     }
 
+    /**
+     * Một lá của `laso_list` app cũ (Android LaSoStore.legacyRecord): [hour] giờ đồng hồ 0..23, -1 chưa rõ; [paid] mở bằng lượt trả tiền ở app cũ.
+     * [key]: khóa quyền "laso:y-m-d-m|f" (Android Items.laso), để lá đã trả tiền mở mãi như ở app cũ.
+     */
+    class LegacyLaso(val name: String, val male: Boolean, val year: Int, val month: Int, val day: Int, val hour: Int, val minute: Int, val paid: Boolean) {
+        val key: String get() = "laso:$year-$month-$day-${if (male) "m" else "f"}"
+    }
+
+    /** Các lá của `laso_list` trong GetStorage.gs (chuỗi JSON hay mảng); bỏ lá trống, lá thiếu ngày sinh. */
+    fun lasoList(getStorageRaw: String?): List<LegacyLaso> {
+        val root = getStorageRaw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject ?: return emptyList()
+        val list = when (val v = root["laso_list"]) {
+            is JsonArray -> v
+            is JsonPrimitive -> v.takeIf { it.isString }?.let { runCatching { Json.parseToJsonElement(it.content) }.getOrNull() } as? JsonArray
+            else -> null
+        } ?: return emptyList()
+        return list.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            fun s(k: String) = (o[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            fun b(k: String) = (o[k] as? JsonPrimitive)?.booleanOrNull == true
+            if (b("is_empty")) return@mapNotNull null
+            val (y, m, d) = lasoSolar(s("ngay_sinh")) ?: return@mapNotNull null
+            if (y < 1800) return@mapNotNull null
+            val gio = s("gio_sinh").orEmpty()
+            val chi = birthHour(gio)
+            val f = fold(gio)
+            val (h, min) = when {
+                "khuya" in f || "muon" in f -> 23 to 30
+                chi == 0 -> 0 to 30
+                chi > 0 -> chi * 2 to 0
+                else -> -1 to 0
+            }
+            val sex = s("gioi_tinh").orEmpty()
+            val male = when (fold(sex)) { "male", "nam", "m", "trai" -> true; "female", "nu", "f", "gai" -> false; else -> !sex.contains("Nữ", true) }
+            LegacyLaso(s("ho_ten").orEmpty(), male, y, m, d, h, min, b("is_paid") && fold(sex) in GENDER_WORDS)
+        }
+    }
+
+    private val GENDER_WORDS = setOf("male", "nam", "m", "trai", "female", "nu", "f", "gai")
+
+    /**
+     * Ngày dương của `ngay_sinh` app cũ (ISO của Dart). Không múi giờ: lấy phần ngày; có múi giờ (UTC "Z", "+07:00"): đổi sang giờ Việt Nam
+     * trước, để lá sinh lúc 0 giờ không lùi một ngày (Android LegacyPremium.solarOf).
+     */
+    fun lasoSolar(raw: String?): Triple<Int, Int, Int>? {
+        val m = Regex("""^\s*(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?""").find(raw ?: return null) ?: return null
+        val g = m.groupValues
+        val y = g[1].toInt(); val mo = g[2].toInt(); val d = g[3].toInt()
+        if (mo !in 1..12 || d !in 1..31) return null
+        val zone = g[6]
+        if (zone.isEmpty() || g[4].isEmpty()) return Triple(y, mo, d)
+        val off = if (zone == "Z") 0 else {
+            val digits = zone.drop(1).replace(":", "")
+            (digits.take(2).toInt() * 60 + digits.drop(2).toInt()) * (if (zone[0] == '-') -1 else 1)
+        }
+        val vn = g[4].toInt() * 60 + g[5].toInt() - off + 7 * 60
+        val shift = vn.floorDiv(24 * 60)
+        if (shift == 0) return Triple(y, mo, d)
+        val s = LunarCalendar.jdToDate(LunarCalendar.jdFromDate(d, mo, y) + shift)
+        return Triple(s.year, s.month, s.day)
+    }
+
+    /**
+     * Quyền gói lá số app cũ (`flutter.premium_status_v2_isPremium`, `..._totalSlots`): -1 vô hạn lá số (thành Plus trọn đời),
+     * n > 0 số lá còn lại (thành lượt mở lá số, tối đa 999), 0 không có gì (Android LegacyPremium.apply).
+     */
+    fun premiumSlots(isPremium: Boolean, slots: Int?): Int = when {
+        !isPremium || slots == null -> 0
+        slots < 0 -> -1
+        else -> slots.coerceAtMost(999)
+    }
+
     /** GetStorage.gs: một tệp JSON {khóa: giá trị}; `user` lưu dạng chuỗi JSON hoặc đối tượng. Trả chuỗi JSON của `user`. */
     fun userFromGetStorage(raw: String?): String? {
         val root = raw?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject ?: return null

@@ -132,6 +132,18 @@ final class LSStore: ObservableObject {
         if let i = list.firstIndex(where: { $0.id == r.id }) { list[i] = r } else { list.append(r) }
     }
     func remove(_ id: String) { list.removeAll { $0.id == id }; read[id] = nil }
+    /// Lá số của app cũ (laso_list, Android LaSoStore.importLegacy): mã "legacy" + vị trí, lá đầu là Bản thân nếu chưa có lá nào. Trả số lá thêm.
+    func importLegacy(_ old: [LegacyIos.LegacyLaso]) -> Int {
+        var out = list
+        var n = 0
+        for (i, o) in old.enumerated() where !out.contains(where: { $0.id == "legacy\(i)" }) {
+            out.append(LSRecord(id: "legacy\(i)", name: o.name, rel: out.isEmpty ? "self" : "khac", male: o.male, y: Int(o.year), m: Int(o.month), d: Int(o.day),
+                                hour: Int(o.hour), minute: Int(o.minute), place: "vn"))
+            n += 1
+        }
+        if n > 0 { list = out }
+        return n
+    }
     func markRead(_ id: String, _ n: Int) {
         var s = read[id] ?? []
         if !s.contains(n) { s.append(n); read[id] = s }

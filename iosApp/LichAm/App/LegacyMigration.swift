@@ -8,6 +8,8 @@ import LichAmCore
 /// - Hồ sơ: `flutter.user` trong UserDefaults (shared_preferences) hoặc `user` trong `Documents/GetStorage.gs`: năm sinh, giới tính, tên,
 ///   chỉ điền chỗ bản mới còn trống.
 /// - Người thân: `family_members` trong GetStorage (hoặc `familyMembers` của `user`), chỉ thêm người chưa có.
+/// - Lá số tử vi: `laso_list` trong GetStorage thành lá ở Lá số; lá đã trả tiền mở mãi; gói lá số (`flutter.premium_status_v2_*`):
+///   vô hạn thành Plus trọn đời, số lá còn lại thành lượt mở lá số (Android LegacyPremium, SPEC-033 §6).
 /// - Hủy nhắc cũ của flutter_local_notifications (mã số thuần), bản mới tự hẹn lại.
 /// KHÔNG xóa tệp nào của bản cũ.
 enum LegacyMigration {
@@ -54,6 +56,20 @@ enum LegacyMigration {
         if !fam.isEmpty {
             let n = FamilyStore.shared.addMissing(fam)
             if n > 0 { report.append("\(n) người thân") }
+        }
+
+        let lasos = LegacyIos.shared.lasoList(getStorageRaw: storage)
+        let addedLaso = LSStore.shared.importLegacy(lasos)
+        if addedLaso > 0 { report.append("\(addedLaso) lá số") }
+        let paid = lasos.filter { $0.paid }.map { $0.key }
+        for k in paid where !Premium.shared.owns(k) { Premium.shared.grant(k) }
+        let rawSlots = (d.object(forKey: "flutter.premium_status_v2_totalSlots") as? NSNumber).map { KotlinInt(int: $0.int32Value) }
+        let slots = Int(LegacyIos.shared.premiumSlots(isPremium: d.bool(forKey: "flutter.premium_status_v2_isPremium"), slots: rawSlots))
+        if slots < 0 {
+            if Premium.shared.plus?.forever != true { Premium.shared.setPlus(.legacy) }
+            report.append("vô hạn lá số thành Plus trọn đời")
+        } else if slots > 0, Premium.shared.addCredit(StoreID.laso, order: "legacy-slots", count: slots) {
+            report.append("\(slots) lượt mở lá số")
         }
 
         // flutter_local_notifications trên iOS đặt mã nhắc là số; nhắc của bản mới có tiền tố (ev:, gq:, tet:…).
