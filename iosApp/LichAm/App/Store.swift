@@ -187,8 +187,8 @@ final class Store: ObservableObject {
         for await r in StoreKit.Transaction.currentEntitlements {
             guard case .verified(let t) = r, t.revocationDate == nil else { continue }
             switch t.productID {
-            case StoreID.lifetime: kind = .lifetime
-            case StoreID.v2Unlimited: if kind != .lifetime { kind = .legacy }
+            case StoreID.lifetime: kind = .lifetime; until = nil; renew = false
+            case StoreID.v2Unlimited: if kind != .lifetime { kind = .legacy; until = nil; renew = false }
             case StoreID.year where kind?.forever != true:
                 kind = .year; until = t.expirationDate; renew = await willRenew()
             case StoreID.datten: pm.grant(PItem.datten)
@@ -210,7 +210,9 @@ final class Store: ObservableObject {
         if pm.owns(PItem.datten), await revoked(StoreID.datten) { pm.revoke(PItem.datten) }
         // Giao dịch tiêu hao chưa kết thúc (app tắt giữa chừng): cộng lượt rồi kết thúc.
         for await r in StoreKit.Transaction.unfinished {
-            if case .verified(let t) = r, StoreID.credits(t.productID) != nil { await handle(r, fresh: false) }
+            guard case .verified(let t) = r, StoreID.credits(t.productID) != nil else { continue }
+            // Giao dịch đã hoàn tiền: chỉ kết thúc (không gọi handle, tránh handle gọi lại refresh mãi).
+            if t.revocationDate != nil { await t.finish() } else { await handle(r, fresh: false) }
         }
     }
 
@@ -249,9 +251,10 @@ final class Store: ObservableObject {
         }
         let id = t.productID
         if t.revocationDate != nil {
-            // Hoàn tiền: đọc lại quyền (trọn đời, Đặt tên gỡ theo App Store); lượt, lá số, việc đã mở giữ nguyên như Android.
-            await refresh()
+            // Hoàn tiền: kết thúc trước rồi mới đọc lại quyền (refresh duyệt giao dịch chưa kết thúc, không gặp lại giao dịch này).
+            // Trọn đời, Đặt tên gỡ theo App Store; lượt, lá số, việc đã mở giữ nguyên như Android.
             await t.finish()
+            await refresh()
             return
         }
         var thanks: StoreThanks?
