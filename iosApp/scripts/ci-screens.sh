@@ -20,7 +20,6 @@ echo "Trình giả lập: $DEV"
 xcodebuild -project LichAm.xcodeproj -scheme LichAm -configuration Debug \
   -destination "id=$DEV" -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build > build/xcodebuild.log 2>&1   || { grep -E "error:|error -|: fatal|BUILD FAILED" -A2 build/xcodebuild.log | head -80; exit 1; }
 grep -E "warning: .*\.swift" build/xcodebuild.log | sort -u | head -30 || true
-ONLY="${ONLY:-p[le]*}"
 
 APP=build/dd/Build/Products/Debug-iphonesimulator/LichAm.app
 xcrun simctl boot "$DEV" || true
