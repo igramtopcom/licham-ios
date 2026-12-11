@@ -384,8 +384,8 @@ struct ThayView: View {
     private var header: some View {
         HStack(spacing: 4) {
             Button { dismiss() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.ink)
-                    .frame(width: 44, height: 44).background(Circle().fill(LAColor.paper))
+                Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundColor(LAColor.acc)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityLabel("Quay lại")
             VStack(spacing: 1) {
@@ -394,14 +394,14 @@ struct ThayView: View {
             }
             .frame(maxWidth: .infinity)
             Button { bookOpen = true } label: {
-                Image(systemName: "book.closed").font(.system(size: 17, weight: .semibold)).foregroundColor(LAColor.ink)
-                    .frame(width: 44, height: 44).background(Circle().fill(LAColor.paper))
+                Image(systemName: "book.closed").font(.system(size: 19, weight: .semibold)).foregroundColor(LAColor.acc)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityLabel("Sổ lời Thầy")
             if !chat.msgs.isEmpty && !chat.busy && chat.fence < chat.msgs.count {
                 Button { confirmNew = true } label: {
-                    Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.ink)
-                        .frame(width: 44, height: 44).background(Circle().fill(LAColor.paper))
+                    Image(systemName: "plus").font(.system(size: 19, weight: .semibold)).foregroundColor(LAColor.acc)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel("Cuộc trò chuyện mới")
             } else {

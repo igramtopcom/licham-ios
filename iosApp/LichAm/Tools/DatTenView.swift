@@ -295,17 +295,27 @@ struct DatTenView: View {
         let s = UserDefaults.standard.string(forKey: "qa_dt_screen")
         return ["home"] + (s.map { [$0] } ?? [])
     }()
+    @State private var forward = true
+
+    /// Đi tới, lùi trang con có hiệu ứng trượt (như LaSoView).
+    private func push(_ k: String) { move(true) { $0.append(k) } }
+    private func pop() { guard stack.count > 1 else { return }; move(false) { $0.removeLast() } }
+    private func move(_ f: Bool, _ change: @escaping (inout [String]) -> Void) {
+        forward = f
+        DispatchQueue.main.async { withAnimation(.easeInOut(duration: 0.28)) { change(&stack) } }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            TVHeader(title: "Đặt tên cho con") { if stack.count > 1 { stack.removeLast() } else { dismiss() } }
+            TVHeader(title: "Đặt tên cho con") { if stack.count > 1 { pop() } else { dismiss() } }
             if let engine = loader.engine {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 12) {
                             Color.clear.frame(height: 0).id("top")
-                            DTPage(engine: engine, top: stack.last ?? "home", results: results, go: { stack.append($0) }, back: { if stack.count > 1 { stack.removeLast() } },
+                            DTPage(engine: engine, top: stack.last ?? "home", results: results, go: { push($0) }, back: { pop() },
                                    replaceTop: { stack[stack.count - 1] = $0 }, reset: { stack = $0 })
+                                .slidePage(String(stack.count), forward: forward)
                         }
                         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 32)
                     }
@@ -319,6 +329,7 @@ struct DatTenView: View {
         }
         .background(LAColor.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .innerStackNav(depth: stack.count) { pop() }
         .onAppear { loader.load() }
     }
 }

@@ -280,6 +280,7 @@ struct ZodiacView: View {
         }
         .background(LAColor.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .innerStackNav(depth: mode != "main" ? 2 : 1) { mode = "main" }
         .sheet(item: Binding(get: { pickFor.map { ZPick(id: $0) } }, set: { pickFor = $0?.id })) { p in
             ZBirthSheet(start: Int32(p.id == "me" && myJd > 0 ? myJd : Int(LunarCalendar.shared.jdFromDate(day: 1, month: 1, year: 1990)))) { jd in
                 pickFor = nil

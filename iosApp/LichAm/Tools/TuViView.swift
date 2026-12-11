@@ -68,15 +68,15 @@ struct TVChip: View {
     }
 }
 
-/// Đầu màn của nhóm Tử vi: nút quay lại tròn, tên màn giữa.
+/// Đầu màn tự vẽ: nút quay lại "‹" màu chủ đạo (cùng hình nút của thanh điều hướng hệ thống), tên màn giữa.
 struct TVHeader: View {
     let title: String
     let back: () -> Void
     var body: some View {
         HStack(spacing: 4) {
             Button(action: back) {
-                Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.ink)
-                    .frame(width: 44, height: 44).background(Circle().fill(LAColor.paper))
+                Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundColor(LAColor.acc)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityLabel("Quay lại")
             Text(title).font(LAType.emphasis).foregroundColor(LAColor.ink).lineLimit(1).frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)

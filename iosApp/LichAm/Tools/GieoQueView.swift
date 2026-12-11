@@ -236,6 +236,7 @@ struct GieoQueView: View {
         .background(LAColor.bg.ignoresSafeArea())
         .environment(\.tone, GQ.tone)
         .toolbar(.hidden, for: .navigationBar)
+        .innerStackNav(depth: open != nil || sub != nil ? 2 : 1) { if open != nil { open = nil } else if sub != nil { sub = nil } }
         .thayFloat("Gieo quẻ", suggestions: ["Gieo quẻ Kinh Dịch có ý nghĩa gì?", "Nên hỏi quẻ thế nào cho đúng?", "Một ngày gieo mấy quẻ thì được?"],
                    extra: { "Đang ở trang Gieo quẻ Kinh Dịch." })
     }
@@ -245,8 +246,8 @@ struct GieoQueView: View {
             Button {
                 if open != nil { open = nil } else if sub != nil { sub = nil } else { dismiss() }
             } label: {
-                Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.ink)
-                    .frame(width: 44, height: 44).background(Circle().fill(LAColor.paper))
+                Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundColor(LAColor.acc)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityLabel("Quay lại")
             Text("Gieo quẻ").font(LAType.emphasis).foregroundColor(LAColor.ink).lineLimit(1)

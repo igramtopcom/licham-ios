@@ -186,6 +186,9 @@ struct ThanSoView: View {
         }
         .background(LAColor.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .innerStackNav(depth: partner != nil || pairing || showing != nil ? 2 : 1) {
+            if partner != nil || pairing { partner = nil; pairing = false } else if showing != nil { showing = nil }
+        }
         .thayFloat("Thần số học", suggestions: ["Số chủ đạo của tôi nói gì?", "Năm cá nhân này nên làm gì?", "Điểm nào tôi nên rèn thêm?"],
                    extra: { "Đang ở trang Thần số học." })
     }

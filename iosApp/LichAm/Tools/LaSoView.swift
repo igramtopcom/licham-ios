@@ -195,6 +195,15 @@ struct LaSoView: View {
         let s = UserDefaults.standard.string(forKey: "qa_ls_screen")
         return ["list"] + (s.map { $0.components(separatedBy: ">") } ?? [])
     }()
+    @State private var forward = true
+
+    /// Đi tới, lùi trang con có hiệu ứng trượt: đặt hướng trước, đổi chồng ở nhịp sau để trang cũ kịp nhận hướng rời đi.
+    private func push(_ k: String) { move(true) { $0.append(k) } }
+    private func pop() { guard stack.count > 1 else { return }; move(false) { $0.removeLast() } }
+    private func move(_ f: Bool, _ change: @escaping (inout [String]) -> Void) {
+        forward = f
+        DispatchQueue.main.async { withAnimation(.easeInOut(duration: 0.28)) { change(&stack) } }
+    }
 
     private var title: String {
         let top = stack.last ?? "list"
@@ -210,13 +219,14 @@ struct LaSoView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TVHeader(title: title) { if stack.count > 1 { stack.removeLast() } else { dismiss() } }
+            TVHeader(title: title) { if stack.count > 1 { pop() } else { dismiss() } }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         Color.clear.frame(height: 0).id("top")
-                        LSPage(top: stack.last ?? "list", go: { stack.append($0) }, replaceTop: { stack[stack.count - 1] = $0 },
-                               back: { if stack.count > 1 { stack.removeLast() } })
+                        LSPage(top: stack.last ?? "list", go: { push($0) }, replaceTop: { stack[stack.count - 1] = $0 },
+                               back: { pop() })
+                            .slidePage(String(stack.count), forward: forward)
                     }
                     .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 32)
                 }
@@ -228,6 +238,7 @@ struct LaSoView: View {
         }
         .background(LAColor.bg.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .innerStackNav(depth: stack.count) { pop() }
         .thayFloat("Lá số tử vi", suggestions: ["Lá số tử vi xem được những gì?", "Không nhớ giờ sinh thì lập lá số thế nào?"],
                    extra: { "Đang ở trang Lá số tử vi." })
         .onAppear { text.load() }

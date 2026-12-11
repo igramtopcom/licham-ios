@@ -151,6 +151,7 @@ struct HuongView: View {
         .background(LAColor.bg.ignoresSafeArea())
         .environment(\.tone, HubTone.phongThuy.tone)
         .toolbar(.hidden, for: .navigationBar)
+        .innerStackNav(depth: fam != nil || (form && person != nil) ? 2 : 1) { innerBack(person) }
         .onAppear { start(ppl) }
         .sheet(isPresented: $info) { InfoSheet() }
         .unlockAlerts($ask, offer: $offer)
@@ -179,10 +180,7 @@ struct HuongView: View {
 
     private func header(person: HPerson?) -> some View {
         HStack(spacing: 4) {
-            roundButton("chevron.left", "Quay lại") {
-                if fam != nil { fam = nil; if person == nil { form = true } }
-                else if form && person != nil { form = false } else { dismiss() }
-            }
+            roundButton("chevron.left", "Quay lại") { if !innerBack(person) { dismiss() } }
             Text(fam == "setup" ? "Ai sống trong nhà này" : fam == "result" ? "Hướng cho cả nhà" : form || person == nil ? "Xem hướng cho ai" : "Xem hướng hợp tuổi")
                 .font(LAType.emphasis).foregroundColor(LAColor.ink).lineLimit(1)
                 .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
@@ -191,10 +189,17 @@ struct HuongView: View {
         .padding(.horizontal, 8).frame(minHeight: 60)
     }
 
+    /// Lùi trang con (cả nhà, chọn người); false khi đang ở trang chính (nút quay lại đóng màn).
+    @discardableResult private func innerBack(_ person: HPerson?) -> Bool {
+        if fam != nil { fam = nil; if person == nil { form = true }; return true }
+        if form && person != nil { form = false; return true }
+        return false
+    }
+
     private func roundButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.ink)
-                .frame(width: 44, height: 44).background(Circle().fill(LAColor.paper))
+            Image(systemName: icon).font(.system(size: 19, weight: .semibold)).foregroundColor(LAColor.acc)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(label)
     }

@@ -197,8 +197,8 @@ struct SoTetView: View {
     private var header: some View {
         HStack(spacing: 4) {
             Button { dismiss() } label: {
-                Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.ink)
-                    .frame(width: 44, height: 44).background(Circle().fill(LAColor.paper))
+                Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundColor(LAColor.acc)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityLabel("Quay lại")
             Text("Sổ Tết").font(LAType.emphasis).foregroundColor(LAColor.ink).lineLimit(1)

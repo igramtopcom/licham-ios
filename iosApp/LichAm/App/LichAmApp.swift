@@ -14,6 +14,7 @@ struct LichAmApp: App {
         }
         // Dữ liệu bản Flutter 2.x (sự kiện, hồ sơ): chuyển một lần trước khi dựng giao diện.
         LegacyMigration.run()
+        IosNav.install()
     }
 
     var body: some Scene {

@@ -376,8 +376,8 @@ struct CompassView: View {
 
     private func roundButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundColor(LAColor.ink)
-                .frame(width: 44, height: 44).background(Circle().fill(LAColor.paper))
+            Image(systemName: icon).font(.system(size: 19, weight: .semibold)).foregroundColor(LAColor.acc)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(label)
     }
