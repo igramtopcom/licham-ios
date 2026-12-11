@@ -60,7 +60,7 @@ struct StoreThanks: Equatable {
 /// StoreKit 2 cho Lịch Âm Plus và mua lẻ (Billing Android).
 /// - Mở app và mỗi lần quay lại app: đọc quyền đang có từ App Store ([refresh]); khôi phục khi đổi máy cũng đi đường này.
 /// - Món tiêu hao (lá số, chọn ngày): cộng một lượt mở vào [Premium.addCredit] rồi mới kết thúc giao dịch, sau đó dùng lượt cho đúng mục đã chọn
-///   lúc bấm mua; app bị tắt giữa chừng thì App Store gửi lại giao dịch qua Transaction.updates, lượt vẫn còn.
+///   lúc bấm mua; app bị tắt giữa chừng thì App Store gửi lại giao dịch qua StoreKit.Transaction.updates, lượt vẫn còn.
 /// - Chỉ tin giao dịch App Store đã ký và xác minh được (VerificationResult.verified). Chưa xác minh qua máy chủ: Plus chỉ mở nội dung trên máy.
 @MainActor
 final class Store: ObservableObject {
@@ -92,7 +92,7 @@ final class Store: ObservableObject {
     func start() {
         guard updates == nil else { return }
         updates = Task { [weak self] in
-            for await r in Transaction.updates { await self?.handle(r, fresh: false) }
+            for await r in StoreKit.Transaction.updates { await self?.handle(r, fresh: false) }
         }
         Task { await load(); await refresh() }
     }
@@ -184,7 +184,7 @@ final class Store: ObservableObject {
         var kind: PlusKind?
         var until: Date?
         var renew = false
-        for await r in Transaction.currentEntitlements {
+        for await r in StoreKit.Transaction.currentEntitlements {
             guard case .verified(let t) = r, t.revocationDate == nil else { continue }
             switch t.productID {
             case StoreID.lifetime: kind = .lifetime
@@ -209,14 +209,14 @@ final class Store: ObservableObject {
         }
         if pm.owns(PItem.datten), await revoked(StoreID.datten) { pm.revoke(PItem.datten) }
         // Giao dịch tiêu hao chưa kết thúc (app tắt giữa chừng): cộng lượt rồi kết thúc.
-        for await r in Transaction.unfinished {
+        for await r in StoreKit.Transaction.unfinished {
             if case .verified(let t) = r, StoreID.credits(t.productID) != nil { await handle(r, fresh: false) }
         }
     }
 
     private func prepaidEnd() async -> Date? {
-        var list: [Transaction] = []
-        for await r in Transaction.all {
+        var list: [StoreKit.Transaction] = []
+        for await r in StoreKit.Transaction.all {
             if case .verified(let t) = r, t.productID == StoreID.yearPrepaid, t.revocationDate == nil { list.append(t) }
         }
         let cal = Calendar(identifier: .gregorian)
@@ -229,7 +229,7 @@ final class Store: ObservableObject {
     }
 
     private func revoked(_ id: String) async -> Bool {
-        guard let r = await Transaction.latest(for: id), case .verified(let t) = r else { return false }
+        guard let r = await StoreKit.Transaction.latest(for: id), case .verified(let t) = r else { return false }
         return t.revocationDate != nil
     }
 
@@ -242,7 +242,7 @@ final class Store: ObservableObject {
     }
 
     /// Một giao dịch App Store gửi tới. [fresh]: vừa mua trong phiên này (hiện màn cảm ơn).
-    private func handle(_ r: VerificationResult<Transaction>, fresh: Bool) async {
+    private func handle(_ r: VerificationResult<StoreKit.Transaction>, fresh: Bool) async {
         guard case .verified(let t) = r else {
             if fresh { message = "App Store chưa xác nhận được giao dịch này. Bạn bấm Lấy lại gói đã mua, hoặc thử lại sau ít phút." }
             return
