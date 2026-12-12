@@ -188,7 +188,7 @@ private struct WNumber: View {
     var body: some View {
         VStack(spacing: 0) {
             if let c = caption { Text(c).font(LAType.meta).foregroundColor(LAColor.ink2).lineLimit(1) }
-            Text("\(value)").font(LAType.dayNumber(size)).foregroundColor(color).lineLimit(1).minimumScaleFactor(0.6)
+            Text("\(value)").font(LAType.dayNumber(size, scaled: false)).foregroundColor(color).lineLimit(1).minimumScaleFactor(0.6)
             Text(name).font(LAType.labelStrong).foregroundColor(color).multilineTextAlignment(.center)
                 .lineLimit(2).minimumScaleFactor(0.75)
         }

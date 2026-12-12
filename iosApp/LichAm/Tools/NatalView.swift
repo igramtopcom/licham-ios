@@ -210,7 +210,7 @@ private struct NatalWheel: View {
                         let axis = k % 3 == 0
                         ctx.stroke(seg(at(cu, axis ? r3 - half * 0.05 : r3), at(cu, r1)), with: .color(axis ? nCream : dim), lineWidth: axis ? 1.3 : 0.8)
                         let next = cusps[(k + 1) % 12], mid = cu + NatalUi.shared.rev(x: next - cu) / 2
-                        ctx.draw(Text("\(k + 1)").font(.custom("SVN-Gilroy", size: 11)).foregroundColor(nCream.opacity(band != nil ? 0.4 : 0.72)), at: at(mid, r3 + half * 0.06))
+                        ctx.draw(Text("\(k + 1)").font(.custom("BeVietnamPro-Regular", size: 11)).foregroundColor(nCream.opacity(band != nil ? 0.4 : 0.72)), at: at(mid, r3 + half * 0.06))
                     }
                     if let b = band {
                         var p = Path()

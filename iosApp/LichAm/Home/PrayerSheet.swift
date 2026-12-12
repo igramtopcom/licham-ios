@@ -405,16 +405,16 @@ struct PrayingView: View {
 
     private func controls(_ t: ReadTheme) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Cách hiển thị").font(.custom("SVN-GilroyBold", size: 17)).foregroundColor(t.ink)
+            Text("Cách hiển thị").font(.custom("BeVietnamPro-Bold", size: 17)).foregroundColor(t.ink)
             HStack(spacing: 6) {
                 ForEach(0..<3, id: \.self) { i in
                     let rt = ReadTheme.all[i]
                     Button { theme = i } label: {
                         VStack(spacing: 4) {
-                            Text("Aa").font(.custom("SVN-GilroyBold", size: 16)).foregroundColor(rt.ink)
+                            Text("Aa").font(.custom("BeVietnamPro-Bold", size: 16)).foregroundColor(rt.ink)
                                 .frame(width: 44, height: 44).background(Circle().fill(rt.bg))
                                 .overlay(Circle().stroke(theme == i ? Color(hex: 0xC9962C) : t.ink3, lineWidth: theme == i ? 3 : 1.5))
-                            Text(rt.name).font(.custom(theme == i ? "SVN-GilroyBold" : "SVN-Gilroy", size: 13)).foregroundColor(t.ink)
+                            Text(rt.name).font(.custom(theme == i ? "BeVietnamPro-Bold" : "BeVietnamPro-Regular", size: 13)).foregroundColor(t.ink)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -422,11 +422,11 @@ struct PrayingView: View {
                     .accessibilityAddTraits(theme == i ? [.isSelected] : [])
                 }
             }
-            Text("Cỡ chữ").font(.custom("SVN-GilroyBold", size: 15)).foregroundColor(t.ink)
+            Text("Cỡ chữ").font(.custom("BeVietnamPro-Bold", size: 15)).foregroundColor(t.ink)
             choices(t, Self.sizes.map(\.0), sizeIx) { sizeIx = $0 }
-            Text("Tự cuộn").font(.custom("SVN-GilroyBold", size: 15)).foregroundColor(t.ink)
+            Text("Tự cuộn").font(.custom("BeVietnamPro-Bold", size: 15)).foregroundColor(t.ink)
             choices(t, Self.speeds, speed) { speed = $0; paused = nil }
-            Text("Nút Aa ở góc trên mở lại bảng này. Chạm nửa dưới màn hình để lật xuống.").font(.custom("SVN-Gilroy", size: 13)).foregroundColor(t.ink3)
+            Text("Nút Aa ở góc trên mở lại bảng này. Chạm nửa dưới màn hình để lật xuống.").font(.custom("BeVietnamPro-Regular", size: 13)).foregroundColor(t.ink3)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
@@ -440,7 +440,7 @@ struct PrayingView: View {
         HStack(spacing: 4) {
             ForEach(Array(opts.enumerated()), id: \.offset) { i, o in
                 Button { pick(i) } label: {
-                    Text(o).font(.custom(i == sel ? "SVN-GilroyBold" : "SVN-Gilroy", size: 15))
+                    Text(o).font(.custom(i == sel ? "BeVietnamPro-Bold" : "BeVietnamPro-Regular", size: 15))
                         .foregroundColor(i == sel ? (t.name == "Tối" ? Color(hex: 0x2A1E06) : .white) : t.ink)
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .background(RoundedRectangle(cornerRadius: 22).fill(i == sel ? t.accent : Color.clear))
@@ -506,19 +506,19 @@ struct PrayerBody: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Rectangle().fill(ink3.opacity(0.35)).frame(height: 1)
                         Text((headings > 1 ? "Bài \(n)/\(headings) · " : "") + b.text)
-                            .font(.custom("SVN-GilroyBold", size: size * 0.72, relativeTo: .body)).foregroundColor(accent)
+                            .font(.custom("BeVietnamPro-Bold", size: size * 0.72, relativeTo: .body)).foregroundColor(accent)
                     }
                     .padding(.top, size * 0.4)
                     .accessibilityAddTraits(.isHeader)
                 case 1:
-                    Text(b.text).font(.custom("SVN-Gilroy", size: size * 0.7, relativeTo: .body).italic()).foregroundColor(ink3)
+                    Text(b.text).font(.custom("BeVietnamPro-Regular", size: size * 0.7, relativeTo: .body).italic()).foregroundColor(ink3)
                         .fixedSize(horizontal: false, vertical: true)
                 case 2:
                     HStack(spacing: 10) {
                         Text(b.text).font(prayerFont)
                         if b.times > 1 {
                             Text("×\(b.times) · \(b.cue ?? "vái")")
-                                .font(.custom("SVN-GilroyBold", size: max(14, size * 0.62), relativeTo: .body)).foregroundColor(accent)
+                                .font(.custom("BeVietnamPro-Bold", size: max(14, size * 0.62), relativeTo: .body)).foregroundColor(accent)
                                 .padding(.horizontal, 10).padding(.vertical, 2)
                                 .overlay(Capsule().stroke(accent.opacity(0.6), lineWidth: 1))
                         }
@@ -535,7 +535,7 @@ struct PrayerBody: View {
         }
     }
 
-    private var prayerFont: Font { .custom("SVN-Gilroy", size: size, relativeTo: .body) }
+    private var prayerFont: Font { .custom("BeVietnamPro-Regular", size: size, relativeTo: .body) }
 
     private func attributed(_ lines: [[PrayerSeg]]) -> AttributedString {
         var out = AttributedString()

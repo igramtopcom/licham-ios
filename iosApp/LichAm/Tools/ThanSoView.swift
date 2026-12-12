@@ -53,14 +53,14 @@ struct TSRing: View {
     var body: some View {
         Group {
             if solid {
-                LacquerSeal(fill: zChiem, size: size) { Text(text).font(.custom("SVN-GilroyBold", size: text.count > 2 ? 14 : 18)).foregroundColor(HubCream) }
+                LacquerSeal(fill: zChiem, size: size) { Text(text).font(.custom("BeVietnamPro-Bold", size: text.count > 2 ? 14 : 18)).foregroundColor(HubCream) }
             } else {
                 ZStack {
                     Circle().fill(LAColor.paper)
                     Circle().fill(LAColor.gold.opacity(scheme == .dark ? 0.20 : 0.14))
                     Circle().strokeBorder(LAColor.gold, lineWidth: 3)
                     if big { Circle().inset(by: 7).stroke(LAColor.gold.opacity(0.5), lineWidth: 1) }
-                    Text(text).font(.custom("SVN-GilroyBold", size: !big ? (text.count > 2 ? 14 : 18) : (text.count > 2 ? 22 : 28))).foregroundColor(LAColor.acc)
+                    Text(text).font(.custom("BeVietnamPro-Bold", size: !big ? (text.count > 2 ? 14 : 18) : (text.count > 2 ? 22 : 28))).foregroundColor(LAColor.acc)
                 }
                 .frame(width: size, height: size)
             }
@@ -434,7 +434,7 @@ private struct TSResult: View {
             let row = Group {
                 LacquerSeal(fill: zChiem, size: seal) {
                     let t = ui.label(n: r.lifePath)
-                    Text(t).font(.custom("SVN-GilroyBold", size: t.count > 2 ? 22 : 28)).foregroundColor(HubCream)
+                    Text(t).font(.custom("BeVietnamPro-Bold", size: t.count > 2 ? 22 : 28)).foregroundColor(HubCream)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     ZEyebrow(text: master ? "Số chủ đạo · bậc thầy" : "Số chủ đạo")
@@ -736,7 +736,7 @@ private struct TSChart: View {
                 let n = Int(ui.count(r: r, d: Int32(d)))
                 let inArrow = have.contains(d)
                 Text(ui.cellText(r: r, d: Int32(d)))
-                    .font(n > 0 ? .custom("SVN-GilroyBold", size: n > 2 ? 16 : 22) : LAType.secondary)
+                    .font(n > 0 ? .custom("BeVietnamPro-Bold", size: n > 2 ? 16 : 22) : LAType.secondary)
                     .foregroundColor(inArrow ? HubGold : (n > 0 ? HubCream : HubCream.opacity(0.32)))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(RoundedRectangle(cornerRadius: 14).fill(n > 0 || inArrow ? Color.white.opacity(0.10) : .clear))
@@ -831,7 +831,7 @@ private struct TSPairView: View {
                         VStack(spacing: 4) {
                             LacquerSeal(fill: zChiem, size: seal) {
                                 let s = ui.label(n: lp)
-                                Text(s).font(.custom("SVN-GilroyBold", size: s.count > 2 ? 18 : 24)).foregroundColor(HubCream)
+                                Text(s).font(.custom("BeVietnamPro-Bold", size: s.count > 2 ? 18 : 24)).foregroundColor(HubCream)
                             }
                             Text(n).font(LAType.bodyStrong).foregroundColor(HubCream).multilineTextAlignment(.center).padding(.top, 4)
                             Text(ui.main(n: lp)?.title ?? "").font(LAType.label).foregroundColor(zCream2).multilineTextAlignment(.center)
@@ -962,7 +962,7 @@ private struct TSPairView: View {
                 let cell = cp.cells[d - 1]
                 let any = cell.a > 0 || cell.b > 0
                 VStack(spacing: 4) {
-                    Text("\(d)").font(any ? .custom("SVN-GilroyBold", size: 22) : LAType.secondary).foregroundColor(any ? HubCream : HubCream.opacity(0.32))
+                    Text("\(d)").font(any ? .custom("BeVietnamPro-Bold", size: 22) : LAType.secondary).foregroundColor(any ? HubCream : HubCream.opacity(0.32))
                     HStack(spacing: 6) { dot(HubCream, cell.a > 0); dot(HubGold, cell.b > 0) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
