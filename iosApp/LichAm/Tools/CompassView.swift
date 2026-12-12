@@ -388,8 +388,8 @@ struct CompassView: View {
         let numCol = noisy ? LAColor.ink3 : LAColor.ink
         return VStack(spacing: 6) {
             HStack(alignment: .center, spacing: 10) {
-                if !noDegree { Text("\(noisy ? "≈" : "")\(shown)°").font(.custom("SVN-GilroyBold", size: 42, relativeTo: .largeTitle)).foregroundColor(numCol) }
-                Text(dirName(d)).font(.custom("SVN-GilroyBold", size: 28, relativeTo: .title)).foregroundColor(numCol)
+                if !noDegree { Text("\(noisy ? "≈" : "")\(shown)°").font(.custom("BeVietnamPro-Bold", size: LAType.textScale * (42), relativeTo: .largeTitle)).foregroundColor(numCol) }
+                Text(dirName(d)).font(.custom("BeVietnamPro-Bold", size: LAType.textScale * (28), relativeTo: .title)).foregroundColor(numCol)
             }
             .lineLimit(1).minimumScaleFactor(0.7)
             .accessibilityElement(children: .ignore)
@@ -742,8 +742,8 @@ struct CompassView: View {
             }
             .padding(.leading, 12).padding(.top, 8)
             HStack(spacing: 8) {
-                Text("\(noisy ? "≈" : "")\(shown)°").font(.custom("SVN-GilroyBold", size: 32, relativeTo: .largeTitle))
-                Text(dirName(d)).font(.custom("SVN-GilroyBold", size: 22, relativeTo: .title))
+                Text("\(noisy ? "≈" : "")\(shown)°").font(.custom("BeVietnamPro-Bold", size: LAType.textScale * (32), relativeTo: .largeTitle))
+                Text(dirName(d)).font(.custom("BeVietnamPro-Bold", size: LAType.textScale * (22), relativeTo: .title))
             }
             .foregroundColor(numCol).lineLimit(1)
             VStack(spacing: 4) {
@@ -1154,7 +1154,7 @@ struct CompassDial: View {
                 p.closeSubpath()
                 return p
             }
-            func font(_ u: CGFloat, bold: Bool = true) -> Font { .custom(bold ? "SVN-GilroyBold" : "SVN-Gilroy", fixedSize: u * k) }
+            func font(_ u: CGFloat, bold: Bool = true) -> Font { .custom(bold ? "BeVietnamPro-Bold" : "BeVietnamPro-Regular", fixedSize: LAType.textScale * (u * k)) }
             let h = Float(heading)
             let d = Int(bt.directionIndex(deg: h))
             let s = Int(bt.mountainIndex(deg: h))

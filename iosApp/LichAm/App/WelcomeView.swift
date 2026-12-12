@@ -181,7 +181,7 @@ struct WelcomeView: View {
                         Text("\(day.solar)").font(LAType.dayNumber(112)).foregroundColor(dark ? LAColor.ink : Color(red: 0.1, green: 0.1, blue: 0.1))
                             .lineLimit(1).minimumScaleFactor(0.5)
                         Text(day.weekday).font(LAType.secondaryMedium).foregroundColor(dark ? LAColor.ink2 : Color(red: 0.24, green: 0.27, blue: 0.25))
-                        Text(day.lunar).font(.custom("PlayfairDisplay-Bold", size: 19)).italic().foregroundColor(goldSmall).padding(.top, 2)
+                        Text(day.lunar).font(LAType.serif(19)).italic().foregroundColor(goldSmall).padding(.top, 2)
                     }
                     .frame(maxHeight: .infinity).offset(y: -10)
                 }
@@ -208,7 +208,7 @@ struct WelcomeView: View {
                 .frame(width: 288, height: 288).offset(y: -4)
             VStack(spacing: 0) {
                 Text("\(day.solar)").font(LAType.dayNumber(84)).foregroundColor(LAColor.ink).lineLimit(1).minimumScaleFactor(0.5)
-                Text(day.lunar).font(.custom("PlayfairDisplay-Bold", size: 15)).italic().foregroundColor(goldSmall)
+                Text(day.lunar).font(LAType.serif(15)).italic().foregroundColor(goldSmall)
             }
             .padding(.bottom, 20)
             .frame(width: 160, height: 160)
@@ -295,7 +295,7 @@ private struct WelcomePills: View {
                 .frame(width: 34, height: 34).background(Circle().fill(tint.opacity(0.14)))
             VStack(alignment: .leading, spacing: 0) {
                 Text(key).font(LAType.metaStrong).foregroundColor(LAColor.ink2)
-                Text(value).font(.custom("PlayfairDisplay-Bold", size: 17)).foregroundColor(tint).lineLimit(1).fixedSize()
+                Text(value).font(LAType.serif(17)).foregroundColor(tint).lineLimit(1).fixedSize()
             }
         }
         .padding(.horizontal, 12)

@@ -11,7 +11,7 @@ enum ShareInk {
     static let seal = Color(hex: 0x353F66)
     /// Cỡ chữ cố định của ảnh (ảnh không đổi theo cỡ chữ máy).
     static func font(_ size: CGFloat, _ w: Font.Weight = .regular) -> Font {
-        .custom(w == .bold ? "SVN-GilroyBold" : w == .medium ? "SVN-GilroyMedium" : "SVN-Gilroy", fixedSize: size)
+        .custom(w == .bold ? "BeVietnamPro-Bold" : w == .medium ? "BeVietnamPro-Medium" : "BeVietnamPro-Regular", fixedSize: LAType.textScale * (size))
     }
 }
 

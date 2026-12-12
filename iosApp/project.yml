@@ -25,9 +25,13 @@ targets:
       - path: LichAm
       # View widget dùng chung để xem trước trong app.
       - path: LichAmWidget/WidgetViews.swift
-      # Font dùng chung một bản với Android (SVN-Gilroy, Playfair, LichAm Display).
+      # Chữ chính Be Vietnam Pro (SIL OFL), chỉ iOS. Số ngày Playfair, LichAm Display lấy chung thư mục font Android;
+      # bỏ SVN-Gilroy (bản không có giấy phép) khỏi gói app.
+      - path: Fonts
+        buildPhase: resources
       - path: ../androidApp/src/main/res/font
         buildPhase: resources
+        excludes: ["gilroy_*.ttf"]
       # Văn khấn (thẻ cúng lễ ở Trang chủ): cùng tệp với Android.
       - path: ../androidApp/src/main/assets/vankhan.json
         buildPhase: resources
@@ -82,10 +86,10 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIAppFonts:
-          - gilroy_regular.ttf
-          - gilroy_medium.ttf
-          - gilroy_bold.ttf
-          - gilroy_light.ttf
+          - BeVietnamPro-Regular.ttf
+          - BeVietnamPro-Medium.ttf
+          - BeVietnamPro-SemiBold.ttf
+          - BeVietnamPro-Bold.ttf
           - playfair_regular.ttf
           - playfair_bold.ttf
           - licham_display_extrabold.ttf
@@ -103,8 +107,12 @@ targets:
       - path: LichAmWidget
       - path: LichAm/Theme
       - path: LichAm/App/AppZone.swift
+      - path: Fonts
+        buildPhase: resources
+        excludes: ["OFL.txt"]
       - path: ../androidApp/src/main/res/font
         buildPhase: resources
+        excludes: ["gilroy_*.ttf", "playfair_*.ttf"]
     dependencies:
       - framework: ../core/build/XCFrameworks/release/LichAmCore.xcframework
         embed: false
@@ -124,9 +132,10 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
         UIAppFonts:
-          - gilroy_regular.ttf
-          - gilroy_medium.ttf
-          - gilroy_bold.ttf
+          - BeVietnamPro-Regular.ttf
+          - BeVietnamPro-Medium.ttf
+          - BeVietnamPro-SemiBold.ttf
+          - BeVietnamPro-Bold.ttf
           - licham_display_extrabold.ttf
     settings:
       base:
