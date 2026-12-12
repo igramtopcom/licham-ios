@@ -359,6 +359,9 @@ xshot wg-light light large 2026-12-09 10 -qa_tab 2 -qa_widget 1
 xshot wg-dark dark large 2027-02-06 9 -qa_tab 2 -qa_widget 1
 xshot wg-ram light large 2026-12-24 15 -qa_tab 2 -qa_widget 1
 xshot wg-event light large 2026-12-09 10 -qa_tab 2 -qa_widget 1 -qa_events demo
+xshot wg-month light large 2026-12-09 10 -qa_tab 2 -qa_widget 2 -qa_events demo
+xshot wg-month-dark dark large 2027-02-06 9 -qa_tab 2 -qa_widget 2
+xshot wg-month-xl light extra-extra-extra-large 2026-12-09 10 -qa_tab 2 -qa_widget 2
 xshot wl-1 light large 2026-12-09 10 -qa_welcome 1
 xshot wl-2 dark large 2026-12-09 10 -qa_welcome 1 -qa_welcome_step 1
 xshot wl-3 light large 2026-12-09 10 -qa_welcome 1 -qa_welcome_step 2

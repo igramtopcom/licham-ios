@@ -542,7 +542,7 @@ private struct WidgetHelpSheet: View {
     private let home = [
         "Về màn hình chính, chạm và giữ vào một chỗ trống đến khi các biểu tượng rung.",
         "Chạm Sửa ở góc trên bên trái, chọn Thêm tiện ích.",
-        "Kéo tìm Lịch Âm trong danh sách, chọn cỡ nhỏ hay vừa rồi chạm Thêm tiện ích.",
+        "Tìm Lịch Âm trong danh sách, vuốt ngang chọn Tờ lịch, Hôm nay, Tuần hay Tháng rồi chạm Thêm tiện ích.",
     ]
     private let lock = [
         "Chạm và giữ màn hình khóa, chọn Tùy chỉnh rồi Màn hình khóa.",
@@ -553,7 +553,7 @@ private struct WidgetHelpSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Tờ lịch hôm nay có hai cỡ: nhỏ (ngày dương, ngày âm, ngày tốt) và vừa (thêm giờ tốt, giỗ, sinh nhật sắp tới). Tờ lịch tự đổi sang ngày mới lúc nửa đêm.")
+                    Text("Có bốn tiện ích: Tờ lịch (ô nhỏ: ngày dương, ngày âm, mức ngày), Hôm nay (ô vừa: thêm giờ tốt, giỗ, sinh nhật sắp tới), Tuần (ô vừa: bảy ngày từ hôm qua) và Tháng (ô lớn). Tiện ích tự đổi sang ngày mới lúc nửa đêm.")
                         .font(LAType.secondary).foregroundColor(LAColor.ink2).fixedSize(horizontal: false, vertical: true)
                     Toggle(isOn: $showMine) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -569,7 +569,7 @@ private struct WidgetHelpSheet: View {
                     }
                     steps("Màn hình chính", home)
                     steps("Màn hình khóa", lock)
-                    Text("Chạm vào tờ lịch để mở Lịch Âm ở ngày hôm nay; ô vừa có giỗ, sinh nhật thì mở thẳng sự kiện đó.").font(LAType.label).foregroundColor(LAColor.ink3)
+                    Text("Chạm Tờ lịch để mở Lịch Âm ở ngày hôm nay; chạm một ngày trên Tuần, Tháng để xem chi tiết ngày đó; chạm giỗ, sinh nhật trên Hôm nay để mở thẳng sự kiện.").font(LAType.label).foregroundColor(LAColor.ink3)
                 }
                 .padding(20)
             }

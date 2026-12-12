@@ -89,9 +89,17 @@ struct MainTabView: View {
         .onChange(of: scenePhase) { if $0 == .active { tet = MainTabView.tetNow(); Store.shared.resume() } }
         .task { Store.shared.start() }
         .onOpenURL { url in
-            // Từ widget: licham://event/<id> mở chi tiết sự kiện, licham://today mở Trang chủ.
+            // Từ widget: licham://event/<id> mở chi tiết sự kiện, licham://day/<jd> mở Chi tiết ngày (chỉ nhận ngày 1900–2100 như
+            // Android), licham://month mở lịch tháng, licham://today mở Trang chủ.
             if url.host == "event", let id = url.pathComponents.dropFirst().first { NotifyRoute.open(id: "ev:" + id, tool: nil) }
-            else { tab = 0 }
+            else if url.host == "day", let s = url.pathComponents.dropFirst().first, let jd = Int32(s), (2415021...2488070).contains(jd) {
+                tab = 0
+                // Mở từ lúc app chưa chạy: chờ Trang chủ dựng xong.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NotificationCenter.default.post(name: .openDay, object: jd) }
+            } else if url.host == "month" {
+                tab = 0
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NotificationCenter.default.post(name: .openMonth, object: nil) }
+            } else { tab = 0 }
         }
         .onReceive(NotificationCenter.default.publisher(for: .openTab)) { n in
             if let i = n.object as? Int { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = i } }

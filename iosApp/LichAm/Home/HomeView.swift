@@ -24,6 +24,9 @@ struct HomeView: View {
     @State private var showThay = false
     @State private var showTuViNam = false
     @State private var showQue = false
+    /// Ngày mở từ widget (licham://day/<jd>): Chi tiết ngày riêng, không đổi tờ lịch đang xem.
+    @State private var openJd: Int32 = 0
+    @State private var showOpen = false
     @State private var goCode = ""
     @State private var showGo = false
     @State private var askBirth = false
@@ -135,6 +138,7 @@ struct HomeView: View {
         .navigationDestination(isPresented: $showDetail) { DayDetailView(jd: jd, todayJd: todayJd) }
         .navigationDestination(isPresented: $showThay) { ThayView(initial: thayQ) }
         .navigationDestination(isPresented: $showQue) { GieoQueView() }
+        .navigationDestination(isPresented: $showOpen) { DayDetailView(jd: openJd, todayJd: todayJd) }
         .navigationDestination(isPresented: $showGo) {
             switch goCode {
             case "xuat-hanh": PickDaysView(purpose: Purpose.xuatHanh)
@@ -155,6 +159,16 @@ struct HomeView: View {
         .tint(tone.acc)
         // Ngày đang chọn đổi (vuốt tờ lịch, Về hôm nay…): lịch tháng đang mở theo về tháng đó.
         .onChange(of: jd) { if expanded { showMonthOf($0) } }
+        .onReceive(NotificationCenter.default.publisher(for: .openDay)) { n in
+            guard let j = n.object as? Int32 else { return }
+            showDetail = false; showOpen = false
+            openJd = j
+            DispatchQueue.main.async { showOpen = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openMonth)) { _ in
+            showDetail = false; showOpen = false
+            jd = todayJd; showMonthOf(todayJd); expanded = true
+        }
         .onReceive(NotificationCenter.default.publisher(for: .zoneChanged)) { _ in
             let t = AppZone.todayJd()
             if t != todayJd { if jd == todayJd { jd = t }; todayJd = t }

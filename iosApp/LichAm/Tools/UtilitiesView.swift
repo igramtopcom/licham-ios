@@ -151,7 +151,7 @@ struct UtilitiesView: View {
         if UserDefaults.standard.string(forKey: "qa_tarot") == "1" { return ["tarot"] }
         if UserDefaults.standard.string(forKey: "qa_natal") != nil { return ["bandosao"] }
         if UserDefaults.standard.string(forKey: "qa_thay_demo") != nil { return ["thay"] }
-        if UserDefaults.standard.string(forKey: "qa_widget") == "1" { return ["widget"] }
+        if ["1", "2"].contains(UserDefaults.standard.string(forKey: "qa_widget") ?? "") { return ["widget"] }
         if let v = UserDefaults.standard.string(forKey: "qa_vk"), !v.isEmpty {
             return v.hasPrefix("cat:") ? ["vk", "vk:" + v.dropFirst(4)] : ["vk"]
         }

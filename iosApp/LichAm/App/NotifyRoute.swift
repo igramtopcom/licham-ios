@@ -49,4 +49,8 @@ extension Notification.Name {
     static let openEvent = Notification.Name("lichAm.openEvent")
     /// Mở một công cụ ở tab Tiện ích (object: mã đường đi, như "gieoque").
     static let openTool = Notification.Name("lichAm.openTool")
+    /// Mở Chi tiết ngày trên Trang chủ (object: jd Int32), từ ô ngày của widget Tuần, Tháng, Hôm nay.
+    static let openDay = Notification.Name("lichAm.openDay")
+    /// Mở lịch tháng trên Trang chủ (chạm tiêu đề widget Tháng).
+    static let openMonth = Notification.Name("lichAm.openMonth")
 }
